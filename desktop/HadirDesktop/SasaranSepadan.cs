@@ -18,11 +18,24 @@ public static class SasaranSepadan
 {
     public const string LaluanEnjin = "/api/v1/hadir-enjin";
 
-    /// <summary>Origin SePadan yang dibenam dalam binaan ini (ujian staging).</summary>
+    /// <summary>
+    /// Origin SePadan yang dibenam dalam binaan ini. Binaan biasa: staging sahaja.
+    /// Binaan ujian setempat (HADIRLocalTest=true → HADIR_LOCAL_TEST) menambah
+    /// https://localhost:8787 untuk wrangler dev --local-protocol https.
+    /// Staging dan production SePadan tetap menolak origin setempat (SEPADAN_ENV).
+    /// </summary>
+#if HADIR_LOCAL_TEST
+    public static readonly string[] OriginDibenarkan =
+    {
+        "https://sepadan-staging.sekolah-3458-cm1.workers.dev",
+        "https://localhost:8787",
+    };
+#else
     public static readonly string[] OriginDibenarkan =
     {
         "https://sepadan-staging.sekolah-3458-cm1.workers.dev",
     };
+#endif
 
     public static bool SahkanEndpoint(string? nilai) => SahkanEndpoint(nilai, OriginDibenarkan);
 

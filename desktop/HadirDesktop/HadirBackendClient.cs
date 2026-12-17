@@ -244,7 +244,14 @@ public sealed class HadirBackendClient : IHadirBackendClient
 
         var hasil = await PanggilAsync("moeisJobKlaim", id, new object?[] { id, KodSambungan.IdDaripadaToken(_rahsia) ?? pemilik, benarkanCubaSemula, _rahsia }, bacaTulen: false, ct)
             .ConfigureAwait(false);
-        return BacaKlaim(hasil);
+        var klaim = BacaKlaim(hasil);
+        // P45 · C41 · SePadan (HS1) memulangkan rujukan tuntutan bagi setiap klaim. Objek tanpa tuntutan
+        // sah tidak boleh diteruskan ke aliran penghantaran: ia akan gagal pada Lepas/Selesai selepas
+        // portal mungkin sudah ditulis. Tolak di sini, sebelum sebarang tindakan portal.
+        // Respons null (tiada kerja) dan objek tanpa tuntutan bagi HC1 kekal diterima.
+        if (_sepadan && klaim is not null && klaim.Tuntutan is null)
+            throw new HadirBackendException("Balasan klaim SePadan tiada rujukan tuntutan yang sah; tiada penghantaran.");
+        return klaim;
     }
 
     public Task LepasAsync(string id, string pemilik, CancellationToken ct = default) =>

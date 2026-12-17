@@ -1,6 +1,6 @@
 # Blueprint HADIR — SK Paya Redan
 
-**Versi 2.44 · 17 Disember 2026**
+**Versi 2.45 · 17 Disember 2026**
 
 ### Sokongan kod HS1 SePadan (Desktop 1.0.26 calon, belum diterbitkan)
 
@@ -27,6 +27,12 @@ akses di pelayan kekal tindakan admin (SePadan: Batalkan PC; GAS: daftar
 peranti). Ujian: `SePadanSambunganTests` dan `KitaranPenghantaranTests`;
 ujian Windows/xUnit belum dijalankan dalam sesi ini. Manifest `kemas-kini`
 kekal 1.0.25; tiada kemas kini diterbitkan.
+
+### Susulan semakan C41–C42 (17 Disember 2026)
+
+- **C41:** objek klaim HS1 tanpa `tuntutan` sah ditolak dalam `HadirBackendClient.KlaimAsync` sebelum aliran boleh menulis ke portal; respons `null` (tiada kerja) dan klaim HC1 tanpa `tuntutan` kekal diterima.
+- **C42:** binaan ujian Desktop `-p:HADIRLocalTest=true` (simbol `HADIR_LOCAL_TEST`) menambah origin `https://localhost:8787` pada senarai dibenam. Binaan biasa hanya staging. Platform hanya menerima origin itu apabila enjin setempat dibuka (`HADIR_ENGINE_LOCAL=1` tanpa `SEPADAN_ENV`); staging/production menolak origin yang sama.
+- **Ganti PC:** paparan menjelaskan aliran ini hanya untuk pemasangan yang masih mempunyai token pada PC ini. Jika PC hilang atau stor setempat dipadam, batalkan PC lama di SePadan dan gunakan kod PC baharu; Desktop mendaftarkannya sebagai PC baharu (`replace=false`), bukan gantian. Prosedur terdokumen dalam `desktop/docs/CONNECTION-CODE.md`.
 
 ### Pembetulan penebusan kod Desktop
 

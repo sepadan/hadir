@@ -9,6 +9,10 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(HADIRLocalTest)' == 'true'">
+    <DefineConstants>$(DefineConstants);HADIR_LOCAL_TEST</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />

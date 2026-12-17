@@ -15,6 +15,11 @@
     <Version>1.0.26</Version>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(HADIRLocalTest)' == 'true'">
+    <!-- 2A.5c · C42 · binaan ujian HTTPS setempat sahaja: menambah https://localhost:8787. Binaan biasa tidak berubah. -->
+    <DefineConstants>$(DefineConstants);HADIR_LOCAL_TEST</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2792.45" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />

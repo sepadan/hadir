@@ -34,11 +34,11 @@ public sealed class EngineSettingsDialog : Form
         StartPosition = FormStartPosition.CenterParent;
         MaximizeBox = MinimizeBox = ShowInTaskbar = false;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(660, 540);
+        ClientSize = new Size(660, 580);
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 9, AutoScroll = true };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        foreach (var height in new[] { 70, 28, 34, 60, 78, 42, 52, 52, 42 }) panel.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
-        panel.Controls.Add(new Label { Dock = DockStyle.Fill, Text = "Jana satu kod di SePadan (Sambungan PC → Jana kod) atau di HADIR (Hantar ke MOEIS → Sambungan Desktop), kemudian tampal kod penuh di bawah. Kod HS1 SePadan luput selepas 15 minit dan sekali guna; kod HC1 Apps Script kekal sehingga digunakan. Akaun idMe diurus secara berasingan." }, 0, 0);
+        foreach (var height in new[] { 110, 28, 34, 60, 88, 42, 52, 52, 42 }) panel.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
+        panel.Controls.Add(new Label { Dock = DockStyle.Fill, Text = "Jana satu kod di SePadan (Sambungan PC → Jana kod) atau di HADIR (Hantar ke MOEIS → Sambungan Desktop), kemudian tampal kod penuh di bawah. Kod HS1 SePadan luput selepas 15 minit dan sekali guna; kod HC1 Apps Script kekal sehingga digunakan. Ganti PC hanya untuk pemasangan yang masih mempunyai token pada PC ini. Jika PC hilang atau stor setempat dipadam, batalkan PC lama di SePadan dan jana kod PC baharu. Akaun idMe diurus secara berasingan." }, 0, 0);
         panel.Controls.Add(new Label { Dock = DockStyle.Fill, Text = "Kod sambungan", TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
         panel.Controls.Add(_kod, 0, 2);
         panel.Controls.Add(_sasaran, 0, 3);
@@ -56,7 +56,7 @@ public sealed class EngineSettingsDialog : Form
         var urlSedia = _store.BacaApiUrlUntukPaparan();
         var jenisSedia = urlSedia is null ? "" : SasaranSepadan.SahkanEndpoint(urlSedia) ? "SePadan (HS1)" : "Apps Script (HC1)";
         _status.Text = _store.Status().Sedia
-            ? "Sambungan sedia ada" + (jenisSedia.Length > 0 ? " [" + jenisSedia + "]" : "") + " dikekalkan dan akan digunakan semula setiap kali Desktop dibuka selagi token masih sah. Gunakan kod baharu hanya untuk menggantinya (SePadan: guna Ganti PC untuk PC ini). Mulakan semula selepas menyambung."
+            ? "Sambungan sedia ada" + (jenisSedia.Length > 0 ? " [" + jenisSedia + "]" : "") + " dikekalkan dan akan digunakan semula setiap kali Desktop dibuka selagi token masih sah. Ganti PC hanya untuk pemasangan yang masih mempunyai token pada PC ini; jika stor setempat dipadam, guna kod PC baharu selepas membatalkan PC lama. Mulakan semula selepas menyambung."
             : "Belum ada sambungan yang boleh digunakan. Sambung dengan kod daripada admin, kemudian mulakan semula Desktop.";
         var idSedia = KodSambungan.IdDaripadaToken(_store.Baca()?.RahsiaEnjin);
         if (idSedia is not null) _status.Text = "ID PC: " + idSedia + ". " + _status.Text;

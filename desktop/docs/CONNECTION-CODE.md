@@ -283,3 +283,32 @@ membawa endpoint SePadan dan `HS1` tidak boleh membawa endpoint Apps Script.
 - **Mesej ralat.** `[SAMBUNG_TIDAK_SAH]`, `[SAMBUNG_GANTI]`, `[SAMBUNG_HAD]`
   dan `[SAMBUNG_PENUH]` dipetakan kepada mesej pengguna yang menyatakan
   tindakan seterusnya; rahsia dan kod tidak dipaparkan.
+
+
+### Binaan ujian HTTPS setempat (C42)
+
+Binaan biasa hanya menerima origin staging SePadan. Untuk ujian Windows dengan
+`wrangler dev` setempat, bina Desktop dengan:
+
+    dotnet build desktop/HadirDesktop.sln -p:HADIRLocalTest=true
+
+Binaan itu menambah `https://localhost:8787` (simbol `HADIR_LOCAL_TEST`).
+Platform menjalankan `npm run dev` pada `https://localhost:8787` dengan
+`wrangler.local.toml` (`HADIR_ENGINE_LOCAL=1`, `APP_ORIGIN` setempat, tiada
+`SEPADAN_ENV`); `node tools/check-local-test.mjs` mengesahkan konfigurasi.
+Staging dan production menolak origin setempat; binaan biasa menolak kod HS1
+yang menunjuk ke localhost.
+
+### Pemulihan jika PC hilang atau stor tempatan dipadam (C42)
+
+Ganti PC memerlukan token lama pada alamat SePadan yang sama kerana Desktop
+menghantar `replace=true` bersama ID peranti lama. Jika PC hilang, stor
+`%LOCALAPPDATA%/HadirDesktop/enjin` dipadam atau token tidak dapat dibaca:
+
+1. Admin membatalkan PC lama dalam SePadan (Sambungan PC → Batalkan PC).
+2. Admin menjana kod PC baharu (bukan Ganti PC).
+3. Pada PC baharu, tampal kod dan tekan Sambung; Desktop menghantar
+   `replace=false` dengan ID peranti kosong dan mendaftar sebagai PC baharu.
+4. Jika sambungan rosak pada PC yang sama, gunakan **Pulihkan tetapan rosak**
+   atau **Putuskan sambungan PC ini** dahulu; kedua-duanya tidak menghidupkan
+   semula token lama.

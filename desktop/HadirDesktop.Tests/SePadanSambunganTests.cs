@@ -299,6 +299,171 @@ public class SePadanSambunganTests
         finally { Directory.Delete(dir, true); }
     }
 
+    [Theory]
+    [InlineData("{\"id\":\"job-1\",\"kelas\":\"2 BIJAK\",\"murid\":[]}")]
+    [InlineData("{\"id\":\"job-1\",\"kelas\":\"2 BIJAK\",\"murid\":[],\"tuntutan\":null}")]
+    [InlineData("{\"id\":\"job-1\",\"kelas\":\"2 BIJAK\",\"murid\":[],\"tuntutan\":\"\"}")]
+    public async Task C41_SePadanClaim_WithoutValidTuntutan_RejectedBeforePortal(string hasilJson)
+    {
+        var token = "HD1." + new string('a', 32) + "." + new string('b', 64);
+        int calls = 0;
+        using var http = new HttpClient(new FakeHandler(async r =>
+        {
+            calls++;
+            return Ok(JsonSerializer.Serialize(new { ok = true, hasil = JsonDocument.Parse(hasilJson).RootElement.Clone() }));
+        }));
+        var client = new HadirBackendClient(http, Url, token);
+        var e = await Assert.ThrowsAsync<HadirBackendException>(() => client.KlaimAsync("job-1", new string('a', 32), ModKlaim.Biasa));
+        Assert.Contains("tuntutan", e.Message);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task C41_CycleWithMissingTuntutan_MakesZeroPortalCalls()
+    {
+        var token = "HD1." + new string('a', 32) + "." + new string('b', 64);
+        var pcId = new string('a', 32);
+        var handler = new FakeHandler(async r =>
+        {
+            var body = await r.Content!.ReadAsStringAsync();
+            if (body.Contains("\"moeisJobSenarai\""))
+                return Ok(JsonSerializer.Serialize(new { ok = true, hasil = new[] { new { id = "job-1", kelas = "2 BIJAK", tarikhIso = "2026-12-17",
+                    status = "menunggu", mesej = "", kelasMoeisId = "", murid = Array.Empty<object>(), semuaHadir = true } } }));
+            if (body.Contains("\"moeisJobKlaim\""))
+                return Ok(JsonSerializer.Serialize(new { ok = true, hasil = new { id = "job-1", kelas = "2 BIJAK", tarikhIso = "2026-12-17",
+                    kelasMoeisId = "", murid = Array.Empty<object>(), semuaHadir = true } }));
+            return Ok("{\"ok\":true,\"hasil\":null}");
+        });
+        using var http = new HttpClient(handler);
+        var client = new HadirBackendClient(http, Url, token);
+        var portal = new PortalPalsu();
+        var aliran = new AliranPenghantaranMoeis(new BackendKerjaPenuhSource(client), portal,
+            dihidupkan: () => true, jam: () => new DateTime(2026, 12, 17, 10, 0, 0), backend: client, pemilik: () => pcId);
+        var hasil = await aliran.JalankanAsync();
+        Assert.Equal(0, portal.Calls);
+        Assert.Equal(0, hasil.BilDicuba);
+    }
+
+    [Fact]
+    public async Task C41_LegacyAppsScriptClaim_WithoutTuntutan_StillAccepted()
+    {
+        var token = "HD1." + new string('c', 32) + "." + new string('d', 64);
+        using var http = new HttpClient(new FakeHandler(_ => Task.FromResult(
+            Ok(JsonSerializer.Serialize(new { ok = true, hasil = new { id = "job-1", kelas = "2 BIJAK", kelasMoeisId = "", murid = Array.Empty<object>() } })))));
+        var client = new HadirBackendClient(http, UrlGas, token);
+        var claim = await client.KlaimAsync("job-1", new string('c', 32), ModKlaim.Biasa);
+        Assert.NotNull(claim); Assert.Null(claim!.Tuntutan);
+    }
+
+    [Fact]
+    public async Task C41_SePadanClaim_NullMeansNoWork_StillAccepted()
+    {
+        var token = "HD1." + new string('e', 32) + "." + new string('f', 64);
+        using var http = new HttpClient(new FakeHandler(_ => Task.FromResult(Ok("{\"ok\":true,\"hasil\":null}"))));
+        var client = new HadirBackendClient(http, Url, token);
+        Assert.Null(await client.KlaimAsync("job-1", new string('e', 32), ModKlaim.Biasa));
+    }
+
+    [Fact]
+    public async Task C42_AfterDisconnectOrLostStore_NextPairingRegistersAsNewPc()
+    {
+        var dir = NewDir();
+        try
+        {
+            var store = new DpapiRahsiaEnjinStore(dir);
+            var oldToken = "HD1." + new string('1', 32) + "." + new string('2', 64);
+            store.Simpan(Url, oldToken);
+            store.PutuskanSambungan();
+            Assert.Null(store.Baca());
+            var id = new string('3', 32); var token = "HD1." + id + "." + new string('4', 64);
+            string? body = null;
+            using var http = new HttpClient(new FakeHandler(async r =>
+            {
+                body = await r.Content!.ReadAsStringAsync();
+                return Ok(JsonSerializer.Serialize(new { ok = true, hasil = new { idPeranti = id, tokenPeranti = token } }));
+            }));
+            var client = new SambunganDesktopClient(http, new[] { Url }, (_, _) => Task.FromResult(false));
+            Assert.Equal(id, await client.SambungAsync(Hs1(), store, sahkanPenggantian: true, capDiluluskan: store.CapSimpanan()));
+            using var doc = JsonDocument.Parse(body!);
+            var args = doc.RootElement.GetProperty("argumen");
+            Assert.Equal(JsonValueKind.False, args[1].ValueKind);
+            Assert.Equal(JsonValueKind.Null, args[2].ValueKind);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void C42_LocalHttpsTestOrigin_OnlyInLocalTestBuild()
+    {
+        const string local = "https://localhost:8787/api/v1/hadir-enjin";
+        // Staging sentiasa diterima oleh binaan biasa dan binaan ujian.
+        Assert.True(SasaranSepadan.SahkanEndpoint(Url));
+#if HADIR_LOCAL_TEST
+        Assert.True(SasaranSepadan.SahkanEndpoint(local));
+        Assert.True(SambunganDesktopClient.SasaranDipercayai(local, null, Array.Empty<string>()));
+#else
+        Assert.False(SasaranSepadan.SahkanEndpoint(local));
+        Assert.Throws<InvalidOperationException>(() => KodSambungan.Baca(Kod("HS1", local)));
+#endif
+    }
+
+    [Fact]
+    public async Task C42_EndToEnd_PairListClaimReport_WithMockMoeis()
+    {
+        var dir = NewDir();
+        try
+        {
+            var store = new DpapiRahsiaEnjinStore(dir);
+            var id = new string('5', 32); var token = "HD1." + id + "." + new string('6', 64);
+            string? selesaiBody = null;
+            using var http = new HttpClient(new FakeHandler(async r =>
+            {
+                var body = await r.Content!.ReadAsStringAsync();
+                if (body.Contains("\"moeisSambungTukar\""))
+                    return Ok(JsonSerializer.Serialize(new { ok = true, hasil = new { idPeranti = id, tokenPeranti = token } }));
+                if (body.Contains("\"moeisJobSenarai\""))
+                    return Ok(JsonSerializer.Serialize(new { ok = true, hasil = new[] { new { id = "job-1", kelas = "2 BIJAK", tarikhIso = "2026-12-17",
+                        status = "menunggu", mesej = "", kelasMoeisId = "", murid = Array.Empty<object>(), semuaHadir = true } } }));
+                if (body.Contains("\"moeisJobKlaim\""))
+                    return Ok(JsonSerializer.Serialize(new { ok = true, hasil = new { id = "job-1", kelas = "2 BIJAK", tarikhIso = "2026-12-17",
+                        kelasMoeisId = "", murid = Array.Empty<object>(), semuaHadir = true, tuntutan = Tuntutan } }));
+                if (body.Contains("\"moeisJobSelesai\""))
+                {
+                    selesaiBody = body;
+                    return Ok(JsonSerializer.Serialize(new { ok = true, hasil = new { id = "job-1", status = "berjaya", dibinaSemula = false } }));
+                }
+                return Ok("{\"ok\":true,\"hasil\":null}");
+            }));
+            var pairClient = new SambunganDesktopClient(http, new[] { Url }, (_, _) => Task.FromResult(false));
+            var pid = await pairClient.SambungAsync(Hs1(), store, sahkanPenggantian: true, capDiluluskan: store.CapSimpanan());
+            var cfg = store.Baca()!;
+            var client = new HadirBackendClient(http, cfg.ApiUrl, cfg.RahsiaEnjin);
+            var list = await client.SenaraiAsync();
+            Assert.Single(list);
+            var claim = await client.KlaimAsync("job-1", pid, ModKlaim.Biasa);
+            Assert.Equal(Tuntutan, claim!.Tuntutan);
+            await client.SelesaiAsync("job-1", "berjaya", "MOEIS rekaan disahkan", 30, pid, claim.Tuntutan);
+            Assert.NotNull(selesaiBody);
+            using var doc = JsonDocument.Parse(selesaiBody!);
+            var args = doc.RootElement.GetProperty("argumen");
+            Assert.Equal(7, args.GetArrayLength());
+            Assert.Equal(Tuntutan, args[5].GetString());
+            Assert.Equal(pid, args[4].GetString());
+            Assert.Equal(token, args[6].GetString());
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    private sealed class PortalPalsu : IPenghantaranMoeis
+    {
+        public int Calls;
+        public Task<HasilPenghantaran> HantarAsync(TugasanPenghantaran tugasan, CancellationToken ct = default)
+        {
+            Calls++;
+            return Task.FromResult(new HasilPenghantaran { Status = "disahkan", Berjaya = true, Kelas = tugasan.Kelas, TarikhIso = tugasan.TarikhIso });
+        }
+    }
+
     [Fact]
     public void SettingsDialog_OffersDisconnect_AndMentionsHs1()
     {
@@ -308,5 +473,7 @@ public class SePadanSambunganTests
         var text = File.ReadAllText(Path.Combine(root!.FullName, "desktop", "HadirDesktop", "EngineSettingsDialog.cs"));
         Assert.Contains("Putuskan sambungan PC ini", text);
         Assert.Contains("HS1", text);
+        Assert.Contains("Ganti PC hanya untuk pemasangan yang masih mempunyai token", text);
+        Assert.Contains("Jika PC hilang", text);
     }
 }
