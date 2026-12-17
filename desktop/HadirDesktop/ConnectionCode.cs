@@ -6,28 +6,47 @@ using System.Text.RegularExpressions;
 namespace HadirDesktop;
 
 /// <summary>A connection code is a bearer secret. Never use its value in status/logs.</summary>
+public enum JenisKodSambungan
+{
+    /// <summary>HC1 · backend Google Apps Script (legasi).</summary>
+    AppsScript,
+
+    /// <summary>HS1 · enjin HADIR SePadan (/api/v1/hadir-enjin).</summary>
+    SePadan,
+}
+
 public sealed class KodSambungan
 {
     public string ApiUrl { get; }
+    public JenisKodSambungan Jenis { get; }
     internal string Kod { get; }
-    private KodSambungan(string url, string kod) { ApiUrl = url; Kod = kod; }
+    private KodSambungan(string url, string kod, JenisKodSambungan jenis) { ApiUrl = url; Kod = kod; Jenis = jenis; }
     public override string ToString() => "Kod sambungan (dirahsiakan)";
     public static KodSambungan Baca(string kod)
     {
         try
         {
             if (kod is not null && kod.Length <= 8192) kod = Regex.Replace(kod, @"\s", "");
-            if (kod is null || kod.Length > 2048 || !Regex.IsMatch(kod, @"\AHC1\.[A-Za-z0-9_-]+\z")) throw new FormatException();
-            var encoded = kod[4..];
+            var padan = Regex.Match(kod ?? "", @"\A(HC1|HS1)\.([A-Za-z0-9_-]+)\z");
+            if (!padan.Success) throw new FormatException();
+            var jenis = padan.Groups[1].Value == "HS1" ? JenisKodSambungan.SePadan : JenisKodSambungan.AppsScript;
+            // HS1: kontrak SePadan mengehadkan panjang kod kepada 600 aksara.
+            if (kod!.Length > (jenis == JenisKodSambungan.SePadan ? 600 : 2048)) throw new FormatException();
+            var encoded = padan.Groups[2].Value;
             var bytes = Convert.FromBase64String(encoded.Replace('-', '+').Replace('_', '/') + new string('=', (4 - encoded.Length % 4) % 4));
             if (Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_') != encoded) throw new FormatException();
             using var doc = JsonDocument.Parse(new UTF8Encoding(false, true).GetString(bytes));
             var a = doc.RootElement;
             if (a.ValueKind != JsonValueKind.Array || a.GetArrayLength() != 2 ||
                 a[0].ValueKind != JsonValueKind.String || a[1].ValueKind != JsonValueKind.String ||
-                !DpapiRahsiaEnjinStore.SahkanApiUrl(a[0].GetString()) ||
                 !Regex.IsMatch(a[1].GetString()!, @"\A[a-f0-9]{64}\z")) throw new FormatException();
-            return new KodSambungan(a[0].GetString()!, kod);
+            var endpoint = a[0].GetString()!;
+            // HC1 hanya untuk endpoint Apps Script; HS1 hanya untuk endpoint SePadan yang dibenam.
+            var endpointSah = jenis == JenisKodSambungan.SePadan
+                ? SasaranSepadan.SahkanEndpoint(endpoint)
+                : DpapiRahsiaEnjinStore.SahkanEndpointAppsScript(endpoint);
+            if (!endpointSah) throw new FormatException();
+            return new KodSambungan(endpoint, kod, jenis);
         }
         catch { throw new InvalidOperationException("Kod sambungan tidak sah. Salin kod penuh daripada admin HADIR."); }
     }
@@ -97,7 +116,8 @@ public sealed class SambunganDesktopClient
     }
     internal static bool SasaranDipercayai(string url, string? dikonfigurasi, IReadOnlyCollection<string> bootstrap)
         => DpapiRahsiaEnjinStore.SahkanApiUrl(url) &&
-            (string.Equals(url, dikonfigurasi, StringComparison.Ordinal) || bootstrap.Contains(url, StringComparer.Ordinal));
+            (string.Equals(url, dikonfigurasi, StringComparison.Ordinal) || bootstrap.Contains(url, StringComparer.Ordinal)
+             || SasaranSepadan.SahkanEndpoint(url));
 
     private static async Task<bool> SemakKerjaAktifAsync(TetapanBackendEnjin t, CancellationToken ct)
     {
@@ -145,10 +165,25 @@ public sealed class SambunganDesktopClient
             await PastikanTiadaKerjaAktifAsync(store, budget.Token, pairingDikawalBackend: true,
                 sahkanSemakanTidakPasti: sahkanSemakanTidakPasti && sahkanPenggantian && capDiluluskan == cap).ConfigureAwait(false);
             if (store.CapSimpanan() != cap) throw new RalatSambunganSelamat("Tetapan berubah semasa semakan; kod belum ditebus.");
+            var lama = store.Baca();
+            bool ganti; string? idLama;
+            if (value.Jenis == JenisKodSambungan.SePadan)
+            {
+                // HS1 · gantian hanya apabila PC ini sudah memegang token bagi endpoint SePadan yang sama.
+                // Id peranti lama dihantar supaya kod Ganti PC menamatkan akses PC lama dan memindahkan tugasan.
+                idLama = lama is not null && string.Equals(lama.ApiUrl, value.ApiUrl, StringComparison.Ordinal)
+                    ? KodSambungan.IdDaripadaToken(lama.RahsiaEnjin) : null;
+                ganti = idLama is not null;
+            }
+            else
+            {
+                // HC1 · kekalkan tingkah laku legasi.
+                ganti = store.AdaFailBackend || pulihkan;
+                idLama = lama?.ApiUrl == value.ApiUrl ? KodSambungan.IdDaripadaToken(lama?.RahsiaEnjin) : null;
+            }
             using var request = new HttpRequestMessage(HttpMethod.Post, value.ApiUrl)
             {
-                Content = new StringContent(JsonSerializer.Serialize(new { mode = "hadir", kaedah = "moeisSambungTukar", argumen = new object?[] { value.Kod, store.AdaFailBackend || pulihkan,
-                    store.Baca()?.ApiUrl == value.ApiUrl ? KodSambungan.IdDaripadaToken(store.Baca()?.RahsiaEnjin) : null } }), Encoding.UTF8, "text/plain")
+                Content = new StringContent(JsonSerializer.Serialize(new { mode = "hadir", kaedah = "moeisSambungTukar", argumen = new object?[] { value.Kod, ganti, idLama } }), Encoding.UTF8, "text/plain")
             };
             request.Headers.TryAddWithoutValidation("User-Agent", HadirBackendClient.UserAgent);
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, budget.Token).ConfigureAwait(false);
@@ -203,6 +238,10 @@ internal sealed class RalatSambunganSelamat(string message) : InvalidOperationEx
             "LIMIT" => "Had daftar dicapai. Admin perlu membatalkan rekod tidak digunakan.",
             "CORRUPT" => "Storan backend rosak. Pemilik perlu mengikuti prosedur pemulihan storan.",
             "BUSY" => "Backend sibuk. Semak daftar sebelum mencuba lagi.",
+            "TIDAK_SAH" => "Kod sambungan tidak sah, telah digunakan atau luput. Jana kod baharu di SePadan.",
+            "GANTI" => "Kod Ganti PC tidak sepadan dengan PC ini. Pilih PC yang betul dalam SePadan, atau putuskan sambungan PC ini dahulu sebelum mengekod semula.",
+            "HAD" => "Terlalu banyak cubaan sambungan. Cuba lagi sebentar.",
+            "PENUH" => "Had peranti SePadan dicapai. Batalkan PC lama dahulu di SePadan.",
             _ => "Sambungan gagal atau hasil tidak pasti. Semak daftar admin sebelum menjana kod baharu."
         };
     }

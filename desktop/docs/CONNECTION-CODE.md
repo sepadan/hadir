@@ -254,3 +254,32 @@ cap konfigurasi, tugas aktif, whitespace, shutdown, redirect, preflight
 normal/pemulihan, DPAPI sintetik terpencil serta C#?GAS sebenar melalui
 stdin/stdout tanpa portal. Bukti perintah dan hasil ialah
 [laporan pengesahan](CONNECTION-CODE-VERIFICATION.md).
+
+## Sokongan HS1 SePadan (Desktop 1.0.26 calon)
+
+Desktop turut menerima kod `HS1.<base64url([endpoint, rahsia64hex])>` (maks
+600 aksara selepas ruang putih dibuang). Endpoint mesti tepat
+`https://<origin SePadan dibenam>/api/v1/hadir-enjin`. Origin dibenam dalam
+binaan (`SasaranSepadan.OriginDibenarkan`; kini staging). `HC1` tidak boleh
+membawa endpoint SePadan dan `HS1` tidak boleh membawa endpoint Apps Script.
+
+- **Ganti PC.** Jika PC memegang token bagi endpoint SePadan yang sama,
+  `moeisSambungTukar` dihantar dengan `replace=true` dan `idPeranti` lama.
+  Jika sambungan sedia ada ialah Apps Script (atau tiada), HS1 didaftarkan
+  sebagai PC baharu (`replace=false`). Untuk mengganti PC selepas putus
+  setempat, putuskan sambungan dahulu atau guna kod Ganti PC yang sepadan.
+- **Tuntutan.** Klaim SePadan memulangkan `tuntutan` (32 heksadesimal).
+  `moeisJobLepas` menghantar `[id, pemilik, tuntutan, token]` dan
+  `moeisJobSelesai` menghantar `[id, keputusan, mesej, bil, pemilik, tuntutan,
+  token]`. Klien Apps Script mengekalkan bentuk 3/6 argumen tanpa `tuntutan`.
+  Tuntutan hilang atau salah bentuk gagal sebelum sebarang HTTP dihantar.
+- **Putus sambungan.** Butang **Putuskan sambungan PC ini** dalam Tetapan
+  Tempatan memanggil `PutuskanSambungan()`: `apiUrl` dan `rahsiaEnjin` dibuang
+  daripada `tetapan.json`/`rahsia.dat` (DPAPI), medan lain seperti `klien`
+  dan fail kredensial idMe dikekalkan. Ia tidak memanggil rangkaian. Akses di
+  pelayan dibatalkan oleh admin (SePadan: Sambungan PC → Batalkan PC; Apps
+  Script: daftar peranti). Mulakan semula Desktop selepas menyambung atau
+  memutuskan.
+- **Mesej ralat.** `[SAMBUNG_TIDAK_SAH]`, `[SAMBUNG_GANTI]`, `[SAMBUNG_HAD]`
+  dan `[SAMBUNG_PENUH]` dipetakan kepada mesej pengguna yang menyatakan
+  tindakan seterusnya; rahsia dan kod tidak dipaparkan.

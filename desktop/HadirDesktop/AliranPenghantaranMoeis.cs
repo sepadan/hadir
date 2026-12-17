@@ -225,6 +225,7 @@ public sealed class AliranPenghantaranMoeis
             // ---- KLAIM (atomic, on the backend, before ANY portal action). ----
             var sumberKerja = kerja;
             var memegangKlaim = false;
+            string? tuntutan = null;
             if (_backend is not null)
             {
                 TugasanDiklaim? klaim;
@@ -257,6 +258,8 @@ public sealed class AliranPenghantaranMoeis
                 }
 
                 memegangKlaim = true;
+                // P45 · C34 · SePadan mengikat lepas/selesai kepada rujukan tuntutan ini. Legasi = null.
+                tuntutan = klaim.Tuntutan;
                 _log?.Invoke("KLAIM_OK: id=" + kerja.Id);
                 // Build from the payload the backend re-read UNDER ITS LOCK — and
                 // from NOTHING ELSE. The claim is the authoritative identity of the
@@ -283,7 +286,7 @@ public sealed class AliranPenghantaranMoeis
                 dilangkau++;
                 sebabLangkau.Add(pembinaan.Sebab);
                 // Never strand a claimed task in 'sedang_dihantar'.
-                if (memegangKlaim) await LepasSenyapAsync(kerja.Id, pemilik, ct).ConfigureAwait(false);
+                if (memegangKlaim) await LepasSenyapAsync(kerja.Id, pemilik, tuntutan, ct).ConfigureAwait(false);
                 continue;
             }
 
@@ -300,7 +303,7 @@ public sealed class AliranPenghantaranMoeis
                     dilangkau++;
                     sebabLangkau.Add(tolak + " Tiada tulisan portal bagi tugasan ini.");
                     _log?.Invoke("PORTAL_DISEKAT_PAGAR: id=" + kerja.Id);
-                    if (memegangKlaim) await LepasSenyapAsync(kerja.Id, pemilik, ct).ConfigureAwait(false);
+                    if (memegangKlaim) await LepasSenyapAsync(kerja.Id, pemilik, tuntutan, ct).ConfigureAwait(false);
                     continue;
                 }
             }
@@ -344,7 +347,7 @@ public sealed class AliranPenghantaranMoeis
                     // bilHadirSelepas is null: this adapter proves each student
                     // individually but never reads MOEIS's own present-count, and
                     // an invented number is worse than none ('' on the wire).
-                    if (!await LaporAsync(kerja.Id, "berjaya", satu.Sebab, pemilik, ct, bilHadirSelepas: satu.BilMurid).ConfigureAwait(false))
+                    if (!await LaporAsync(kerja.Id, "berjaya", satu.Sebab, pemilik, tuntutan, ct, bilHadirSelepas: satu.BilMurid).ConfigureAwait(false))
                     {
                         // Tiada apa disimpan untuk dimainkan semula: kitaran seterusnya
                         // menuntut semula dan membaca MOEIS dahulu (baca-sebelum-tulis).
@@ -356,14 +359,14 @@ public sealed class AliranPenghantaranMoeis
                     // Saved but unverified: record it, do NOT release. Releasing
                     // would queue an automatic re-submission of a write that may
                     // already be on MOEIS (port of giliran.mjs).
-                    if (!await LaporAsync(kerja.Id, "tersimpan", satu.Sebab, pemilik, ct).ConfigureAwait(false))
+                    if (!await LaporAsync(kerja.Id, "tersimpan", satu.Sebab, pemilik, tuntutan, ct).ConfigureAwait(false))
                     {
                         laporanGagal++;
                     }
                 }
                 else
                 {
-                    await LepasSenyapAsync(kerja.Id, pemilik, ct).ConfigureAwait(false);
+                    await LepasSenyapAsync(kerja.Id, pemilik, tuntutan, ct).ConfigureAwait(false);
                 }
             }
         }
@@ -404,12 +407,12 @@ public sealed class AliranPenghantaranMoeis
     /// same owner id next time so it can re-claim immediately. Only the task id
     /// is logged — never a student, never the owner secret.
     /// </summary>
-    private async Task LepasSenyapAsync(string id, string pemilik, CancellationToken ct)
+    private async Task LepasSenyapAsync(string id, string pemilik, string? tuntutan, CancellationToken ct)
     {
         if (_backend is null) return;
         try
         {
-            await _backend.LepasAsync(id, pemilik, ct).ConfigureAwait(false);
+            await _backend.LepasAsync(id, pemilik, tuntutan, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (IsCancellation(ex, ct))
         {
@@ -427,7 +430,7 @@ public sealed class AliranPenghantaranMoeis
     /// status update keyed by task id, unlike the MOEIS write it describes,
     /// which is never repeated. Port of giliran.mjs <c>laporHasil</c>.
     /// </summary>
-    private async Task<bool> LaporAsync(string id, string keputusan, string mesej, string pemilik, CancellationToken ct, int? bilHadirSelepas = null)
+    private async Task<bool> LaporAsync(string id, string keputusan, string mesej, string pemilik, string? tuntutan, CancellationToken ct, int? bilHadirSelepas = null)
     {
         if (_backend is null) return false;
 
@@ -435,7 +438,7 @@ public sealed class AliranPenghantaranMoeis
         {
             try
             {
-                await _backend.SelesaiAsync(id, keputusan, mesej, bilHadirSelepas, pemilik, ct).ConfigureAwait(false);
+                await _backend.SelesaiAsync(id, keputusan, mesej, bilHadirSelepas, pemilik, tuntutan, ct).ConfigureAwait(false);
                 // Id + keputusan sahaja; mesej TIDAK dilog (ia datang dari adaptor).
                 _log?.Invoke("SELESAI_OK: id=" + id + " keputusan=" + keputusan);
                 return true;

@@ -76,7 +76,8 @@ public sealed record TugasanDiklaim(
     string? TarikhIso,
     string KelasMoeisId,
     IReadOnlyList<MuridKerjaPenuh> Murid,
-    bool? SemuaHadir = null);
+    bool? SemuaHadir = null,
+    string? Tuntutan = null);
 
 /// <summary>
 /// The four backend job RPCs the desktop needs to own a task end to end.
@@ -95,11 +96,23 @@ public interface IHadirBackendClient
     Task LepasAsync(string id, string pemilik, CancellationToken ct = default);
 
     /// <summary>
+    /// P45 · C34 · Lepas dengan rujukan <c>tuntutan</c> bagi SePadan. Backend
+    /// legasi (Apps Script) tidak mengenal argumen ini; pelaksanaan lalai
+    /// mengekalkan kontrak lama.
+    /// </summary>
+    Task LepasAsync(string id, string pemilik, string? tuntutan, CancellationToken ct = default)
+        => LepasAsync(id, pemilik, ct);
+
+    /// <summary>
     /// Record the outcome (<c>berjaya</c> / <c>gagal</c> / <c>tersimpan</c>).
     /// NOT retried here — the caller decides (the status report is idempotent,
     /// a MOEIS write is not).
     /// </summary>
     Task SelesaiAsync(string id, string keputusan, string mesej, int? bilHadirSelepas, string pemilik, CancellationToken ct = default);
+
+    /// <summary>P45 · C34 · Selesai dengan rujukan <c>tuntutan</c> bagi SePadan.</summary>
+    Task SelesaiAsync(string id, string keputusan, string mesej, int? bilHadirSelepas, string pemilik, string? tuntutan, CancellationToken ct = default)
+        => SelesaiAsync(id, keputusan, mesej, bilHadirSelepas, pemilik, ct);
 }
 
 /// <summary>
@@ -175,6 +188,7 @@ public sealed class HadirBackendClient : IHadirBackendClient
     private readonly Func<TimeSpan, CancellationToken, Task> _tunggu;
     private readonly int _cubaanBaca;
     private readonly Func<string, string?, string?>? _pagarSebelumHantar;
+    private readonly bool _sepadan;
 
     /// <param name="pagarSebelumHantar">
     /// Dipanggil SEJURUS sebelum SETIAP <c>HttpClient.SendAsync</c>, termasuk
@@ -197,6 +211,7 @@ public sealed class HadirBackendClient : IHadirBackendClient
         _http = http ?? throw new ArgumentNullException(nameof(http));
         _apiUrl = apiUrl ?? throw new ArgumentNullException(nameof(apiUrl));
         _rahsia = rahsia ?? throw new ArgumentNullException(nameof(rahsia));
+        _sepadan = SasaranSepadan.SahkanEndpoint(_apiUrl);
         _tamatMasa = tamatMasa ?? TamatMasaLalai;
         _jedaCubaSemula = jedaCubaSemula ?? JedaCubaSemulaLalai;
         _tunggu = tunggu ?? Task.Delay;
@@ -233,15 +248,46 @@ public sealed class HadirBackendClient : IHadirBackendClient
     }
 
     public Task LepasAsync(string id, string pemilik, CancellationToken ct = default) =>
-        PanggilAsync("moeisJobLepas", id, new object?[] { id, KodSambungan.IdDaripadaToken(_rahsia) ?? pemilik, _rahsia }, bacaTulen: false, ct);
+        LepasAsync(id, pemilik, null, ct);
 
-    public Task SelesaiAsync(string id, string keputusan, string mesej, int? bilHadirSelepas, string pemilik, CancellationToken ct = default)
+    public Task LepasAsync(string id, string pemilik, string? tuntutan, CancellationToken ct = default)
+    {
+        var idPemilik = KodSambungan.IdDaripadaToken(_rahsia) ?? pemilik;
+        if (!_sepadan)
+            return PanggilAsync("moeisJobLepas", id, new object?[] { id, idPemilik, _rahsia }, bacaTulen: false, ct);
+        // P45 · C34 · SePadan mengikat lepas kepada rujukan tuntutan semasa.
+        var rujukan = TuntutanWajib(tuntutan, "melepaskan");
+        return PanggilAsync("moeisJobLepas", id, new object?[] { id, idPemilik, rujukan, _rahsia }, bacaTulen: false, ct);
+    }
+
+    public Task SelesaiAsync(string id, string keputusan, string mesej, int? bilHadirSelepas, string pemilik, CancellationToken ct = default) =>
+        SelesaiAsync(id, keputusan, mesej, bilHadirSelepas, pemilik, null, ct);
+
+    public Task SelesaiAsync(string id, string keputusan, string mesej, int? bilHadirSelepas, string pemilik, string? tuntutan, CancellationToken ct = default)
     {
         // `bilHadirSelepas ?? ''` in the reference: an unknown count is the
         // EMPTY STRING, never 0 — 0 would assert "no student present".
         object bil = bilHadirSelepas.HasValue ? bilHadirSelepas.Value : "";
+        var idPemilik = KodSambungan.IdDaripadaToken(_rahsia) ?? pemilik ?? "";
+        if (!_sepadan)
+            return PanggilAsync("moeisJobSelesai", id,
+                new object?[] { id, keputusan, mesej ?? "", bil, idPemilik, _rahsia }, bacaTulen: false, ct);
+        // P45 · C34 · [id, keputusan, mesej, bil, pemilik, tuntutan, token].
+        var rujukan = TuntutanWajib(tuntutan, "merekod keputusan");
         return PanggilAsync("moeisJobSelesai", id,
-            new object?[] { id, keputusan, mesej ?? "", bil, KodSambungan.IdDaripadaToken(_rahsia) ?? pemilik ?? "", _rahsia }, bacaTulen: false, ct);
+            new object?[] { id, keputusan, mesej ?? "", bil, idPemilik, rujukan, _rahsia }, bacaTulen: false, ct);
+    }
+
+    /// <summary>
+    /// Rujukan tuntutan SePadan mesti 32 heksadesimal. Tiada rangkaian dihantar
+    /// jika rujukan hilang atau salah bentuk — lebih baik gagal daripada
+    /// melaporkan keputusan tanpa mengikatnya kepada tuntutan yang betul.
+    /// </summary>
+    private static string TuntutanWajib(string? tuntutan, string tindakan)
+    {
+        if (string.IsNullOrEmpty(tuntutan) || !System.Text.RegularExpressions.Regex.IsMatch(tuntutan, @"\A[0-9a-f]{32}\z"))
+            throw new HadirBackendException("Rujukan tuntutan SePadan diperlukan untuk " + tindakan + " keputusan tugasan; tiada permintaan dihantar.");
+        return tuntutan;
     }
 
     /// <summary>
@@ -334,13 +380,25 @@ public sealed class HadirBackendClient : IHadirBackendClient
             if (doc.RootElement.TryGetProperty("semuaHadir", out var sh) && (sh.ValueKind == JsonValueKind.True || sh.ValueKind == JsonValueKind.False))
                 semuaHadir = sh.GetBoolean();
 
+            // P45 · C34 · SePadan memulangkan rujukan tuntutan (32 heksadesimal) bagi setiap klaim.
+            // Backend legasi tidak menghantarnya; jika ada, bentuknya mesti tepat.
+            string? tuntutan = null;
+            if (doc.RootElement.TryGetProperty("tuntutan", out var tt) && tt.ValueKind != JsonValueKind.Null)
+            {
+                var nilaiTuntutan = tt.ValueKind == JsonValueKind.String ? tt.GetString() : null;
+                if (nilaiTuntutan is null || !System.Text.RegularExpressions.Regex.IsMatch(nilaiTuntutan, @"\A[0-9a-f]{32}\z"))
+                    throw new HadirBackendException("Rujukan tuntutan dalam balasan klaim tidak sah; klaim tidak dapat dipastikan.");
+                tuntutan = nilaiTuntutan;
+            }
+
             return new TugasanDiklaim(
                 id,
                 Teks(doc.RootElement, "kelas"),
                 tarikh.Length == 0 ? null : tarikh,
                 Teks(doc.RootElement, "kelasMoeisId"),
                 BacaMurid(doc.RootElement),
-                SemuaHadir: semuaHadir);
+                SemuaHadir: semuaHadir,
+                Tuntutan: tuntutan);
         }
     }
 
@@ -569,7 +627,7 @@ public sealed class HadirBackendClient : IHadirBackendClient
         };
         if (Array.IndexOf(dibenarkan, ralat) >= 0) return ralat;
         if (System.Text.RegularExpressions.Regex.IsMatch(ralat,
-            @"\AStatus tugasan tidak sepadan untuk merekod keputusan \(status: (menunggu|sedang_dihantar|tersimpan|berjaya|gagal)\)\.\z"))
+            @"\AStatus tugasan tidak sepadan untuk merekod keputusan \(status: (menunggu|sedang_dihantar|tersimpan|semakan_manual|berjaya|gagal)\)\.\z"))
             return "Status tugasan tidak sepadan untuk merekod keputusan; segar semula senarai.";
         return "Permintaan peranti ditolak. Semak status tugasan dan daftar sambungan HADIR.";
     }

@@ -104,6 +104,28 @@ public class KitaranPenghantaranTests
         Assert.Equal("AISYAH BINTI ALI", Assert.Single(tugasan.TidakHadir).Nama);
     }
 
+    [Fact]
+    public async Task Kitaran_MenyampaikanTuntutanSePadan_KepadaSelesaiDanLepas()
+    {
+        const string tuntutan = "0123456789abcdef0123456789abcdef";
+        var backend = new FakeBackend(new[] { Kerja() })
+        {
+            KlaimPulangan = id => new TugasanDiklaim(id, "PRASEKOLAH", TarikhHariIni, "K1",
+                Array.Empty<MuridKerjaPenuh>(), null, tuntutan),
+        };
+        await Aliran(backend, new FakePenghantar(FakePenghantar.Disahkan())).JalankanAsync();
+        Assert.Equal(tuntutan, Assert.Single(backend.SelesaiTuntutan));
+
+        var gagal = new FakeBackend(new[] { Kerja() })
+        {
+            KlaimPulangan = id => new TugasanDiklaim(id, "PRASEKOLAH", TarikhHariIni, "K1",
+                Array.Empty<MuridKerjaPenuh>(), null, tuntutan),
+        };
+        await Aliran(gagal, new FakePenghantar(FakePenghantar.Gagal("gagal"))).JalankanAsync();
+        Assert.Equal(tuntutan, Assert.Single(gagal.LepasTuntutan));
+        Assert.Empty(gagal.SelesaiTuntutan);
+    }
+
     // ---------- selesai ONLY after a confirmed submission ----------
 
     [Fact]
@@ -487,11 +509,21 @@ public class KitaranPenghantaranTests
             return Task.FromResult(KlaimPulangan is null ? lalai : KlaimPulangan(id));
         }
 
+        public List<string?> LepasTuntutan { get; } = new();
+        public List<string?> SelesaiTuntutan { get; } = new();
+
         public Task LepasAsync(string id, string pemilik, CancellationToken ct = default)
         {
             _jejak.Add("lepas:" + id);
             Lepas.Add((id, pemilik));
             return Task.CompletedTask;
+        }
+
+        // P45 · C34 · overload SePadan: rekod rujukan tuntutan yang dihantar oleh aliran.
+        public async Task LepasAsync(string id, string pemilik, string? tuntutan, CancellationToken ct = default)
+        {
+            LepasTuntutan.Add(tuntutan);
+            await LepasAsync(id, pemilik, ct);
         }
 
         public Task SelesaiAsync(string id, string keputusan, string mesej, int? bilHadirSelepas, string pemilik, CancellationToken ct = default)
@@ -500,6 +532,12 @@ public class KitaranPenghantaranTests
             Selesai.Add((id, keputusan, mesej, bilHadirSelepas, pemilik));
             if (SelesaiMelontar) throw new HadirBackendException("Balasan bukan JSON (status 404).");
             return Task.CompletedTask;
+        }
+
+        public async Task SelesaiAsync(string id, string keputusan, string mesej, int? bilHadirSelepas, string pemilik, string? tuntutan, CancellationToken ct = default)
+        {
+            SelesaiTuntutan.Add(tuntutan);
+            await SelesaiAsync(id, keputusan, mesej, bilHadirSelepas, pemilik, ct);
         }
     }
 

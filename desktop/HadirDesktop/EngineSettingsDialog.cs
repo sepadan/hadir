@@ -16,6 +16,7 @@ public sealed class EngineSettingsDialog : Form
     private readonly Button _pulihkanCompanion = new() { Text = "Pulihkan autostart Companion", AutoSize = true };
     private readonly Button _sambung = new() { Text = "Sambung", AutoSize = true };
     private readonly Button _pulihkan = new() { Text = "Pulihkan tetapan rosak", AutoSize = true };
+    private readonly Button _putus = new() { Text = "Putuskan sambungan PC ini", AutoSize = true };
     private readonly Button _tutup = new() { Text = "Tutup", AutoSize = true };
     private readonly CheckBox _semakanTidakPasti = new() { Dock = DockStyle.Fill, Name = "pemulihanBackendTidakDicapai",
         Text = "Pemulihan: backend lama tidak dapat dicapai (perlu pengesahan berasingan)", AutoSize = true };
@@ -37,7 +38,7 @@ public sealed class EngineSettingsDialog : Form
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 9, AutoScroll = true };
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         foreach (var height in new[] { 70, 28, 34, 60, 78, 42, 52, 52, 42 }) panel.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
-        panel.Controls.Add(new Label { Dock = DockStyle.Fill, Text = "Dalam HADIR, buka Hantar ke MOEIS → Sambungan Desktop → Jana kod. Tampal satu kod penuh di bawah. Kod tiada tarikh luput, sekali guna dan boleh dibatalkan oleh admin. Akaun idMe diurus secara berasingan." }, 0, 0);
+        panel.Controls.Add(new Label { Dock = DockStyle.Fill, Text = "Jana satu kod di SePadan (Sambungan PC → Jana kod) atau di HADIR (Hantar ke MOEIS → Sambungan Desktop), kemudian tampal kod penuh di bawah. Kod HS1 SePadan luput selepas 15 minit dan sekali guna; kod HC1 Apps Script kekal sehingga digunakan. Akaun idMe diurus secara berasingan." }, 0, 0);
         panel.Controls.Add(new Label { Dock = DockStyle.Fill, Text = "Kod sambungan", TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
         panel.Controls.Add(_kod, 0, 2);
         panel.Controls.Add(_sasaran, 0, 3);
@@ -52,14 +53,16 @@ public sealed class EngineSettingsDialog : Form
             }
             catch { _sasaran.Text = "Tampal kod penuh untuk melihat deployment sasaran."; }
         };
+        var urlSedia = _store.BacaApiUrlUntukPaparan();
+        var jenisSedia = urlSedia is null ? "" : SasaranSepadan.SahkanEndpoint(urlSedia) ? "SePadan (HS1)" : "Apps Script (HC1)";
         _status.Text = _store.Status().Sedia
-            ? "Sambungan sedia ada dikekalkan. Gunakan kod baharu hanya untuk menggantinya. Mulakan semula selepas menyambung."
+            ? "Sambungan sedia ada" + (jenisSedia.Length > 0 ? " [" + jenisSedia + "]" : "") + " dikekalkan dan akan digunakan semula setiap kali Desktop dibuka selagi token masih sah. Gunakan kod baharu hanya untuk menggantinya (SePadan: guna Ganti PC untuk PC ini). Mulakan semula selepas menyambung."
             : "Belum ada sambungan yang boleh digunakan. Sambung dengan kod daripada admin, kemudian mulakan semula Desktop.";
         var idSedia = KodSambungan.IdDaripadaToken(_store.Baca()?.RahsiaEnjin);
         if (idSedia is not null) _status.Text = "ID PC: " + idSedia + ". " + _status.Text;
         panel.Controls.Add(_status, 0, 4);
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
-        buttons.Controls.AddRange(new Control[] { _tutup, _sambung, _pulihkan });
+        buttons.Controls.AddRange(new Control[] { _tutup, _sambung, _pulihkan, _putus });
         var lanjutan = new Button { Text = "Lanjutan (legasi)…", AutoSize = true };
         buttons.Controls.Add(lanjutan);
         lanjutan.Click += (_, _) => { if (!_sibuk) { using var d = new LegacyConnectionDialog(_store, _adaAktivitiSemasa); d.ShowDialog(this); } };
@@ -74,6 +77,7 @@ public sealed class EngineSettingsDialog : Form
         _tutup.Click += (_, _) => Close();
         _sambung.Click += async (_, _) => await SambungAsync(false);
         _pulihkan.Click += async (_, _) => await SambungAsync(true);
+        _putus.Click += (_, _) => PutuskanSambungan();
         _hentikanCompanion.Click += (_, _) => HentikanCompanion();
         _pulihkanCompanion.Click += (_, _) => Jalankan(_persaraan!.Pulihkan());
         FormClosing += (_, e) => { e.Cancel = TangguhTutup(_sibuk, e.CloseReason); if (!e.Cancel) { _lifetime.Cancel(); _kod.Clear(); } };
@@ -119,7 +123,7 @@ public sealed class EngineSettingsDialog : Form
             MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         var kod = _kod.Text; _kod.Clear();
         _sibuk = true;
-        _semakanTidakPasti.Enabled = _kod.Enabled = _sambung.Enabled = _pulihkan.Enabled = _tutup.Enabled = false;
+        _semakanTidakPasti.Enabled = _kod.Enabled = _sambung.Enabled = _pulihkan.Enabled = _putus.Enabled = _tutup.Enabled = false;
         _hentikanCompanion.Enabled = _pulihkanCompanion.Enabled = false;
         _status.ForeColor = Color.DimGray; _status.Text = "Menyambung… Tunggu keputusan sebelum menutup dialog.";
         try
@@ -135,8 +139,31 @@ public sealed class EngineSettingsDialog : Form
         finally
         {
             _sibuk = false;
-            if (!IsDisposed) { _semakanTidakPasti.Enabled = _kod.Enabled = _sambung.Enabled = _pulihkan.Enabled = _tutup.Enabled = true; KemasKiniCompanion(); }
+            if (!IsDisposed) { _semakanTidakPasti.Enabled = _kod.Enabled = _sambung.Enabled = _pulihkan.Enabled = _putus.Enabled = _tutup.Enabled = true; KemasKiniCompanion(); }
         }
+    }
+
+    /// <summary>
+    /// Putuskan sambungan PC ini secara setempat: token dipadam, konfigurasi lain
+    /// (contoh klien idMe) dikekalkan. Pembatalan di pelayan dibuat oleh admin.
+    /// </summary>
+    private void PutuskanSambungan()
+    {
+        if (_sibuk) return;
+        if (!BenarkanSimpanBackend(_adaAktivitiSemasa, s => { _status.Text = s; _status.ForeColor = Color.Firebrick; })) return;
+        if (MessageBox.Show(this,
+            "Putuskan sambungan PC ini?\n\nToken sambungan dipadam daripada PC ini dan klaim & hantar berhenti selepas Desktop dimulakan semula. " +
+            "Akses di pelayan TIDAK dibatalkan: batalkan PC dalam SePadan (Sambungan PC → Batalkan PC) atau daftar peranti HADIR. Akaun idMe tidak terjejas.",
+            "Putuskan sambungan PC ini", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        try
+        {
+            _store.PutuskanSambungan();
+            _status.ForeColor = Color.DarkGreen;
+            _status.Text = "Sambungan diputuskan pada PC ini. Mulakan semula HADIR Desktop. Untuk menyambung semula, jana kod baharu di SePadan dan tampal di atas.";
+            _sasaran.Text = "";
+        }
+        catch (InvalidOperationException e) { _status.ForeColor = Color.Firebrick; _status.Text = e.Message; }
+        catch { _status.ForeColor = Color.Firebrick; _status.Text = "Sambungan tidak dapat diputuskan; tetapan lama dikekalkan."; }
     }
 
     private void KemasKiniCompanion()

@@ -183,7 +183,7 @@ public sealed class DpapiRahsiaEnjinStore : IRahsiaEnjinStore
     /// </summary>
     public void Simpan(string apiUrl, string? rahsiaBaharu)
     {
-        if (!SahkanApiUrl(apiUrl)) throw new InvalidOperationException("URL API mesti endpoint Apps Script Web App /macros/s/{id}/exec yang sah.");
+        if (!SahkanApiUrl(apiUrl)) throw new InvalidOperationException("URL API mesti endpoint Apps Script Web App /macros/s/{id}/exec atau endpoint enjin SePadan /api/v1/hadir-enjin yang sah.");
         lock (_simpanLock)
         {
             JsonObject tetapan = BacaObjekJson(_laluanTetapan, dilindungi: false);
@@ -255,7 +255,7 @@ public sealed class DpapiRahsiaEnjinStore : IRahsiaEnjinStore
     /// <returns>Nama folder sandaran (bukan rahsia).</returns>
     public string PulihkanGantiRosak(string apiUrl, string rahsiaBaharu)
     {
-        if (!SahkanApiUrl(apiUrl)) throw new InvalidOperationException("URL API mesti endpoint Apps Script Web App /macros/s/{id}/exec yang sah.");
+        if (!SahkanApiUrl(apiUrl)) throw new InvalidOperationException("URL API mesti endpoint Apps Script Web App /macros/s/{id}/exec atau endpoint enjin SePadan /api/v1/hadir-enjin yang sah.");
         if (string.IsNullOrWhiteSpace(rahsiaBaharu))
             throw new InvalidOperationException("Pemulihan memerlukan rahsia enjin yang dimasukkan semula.");
 
@@ -355,6 +355,51 @@ public sealed class DpapiRahsiaEnjinStore : IRahsiaEnjinStore
     }
 
     /// <summary>
+    /// Putuskan sambungan PC ini: buang apiUrl dan rahsiaEnjin sahaja; medan lain
+    /// (contoh klien idMe) dan fail kredensial berasingan dikekalkan. Tiada
+    /// panggilan rangkaian. Pembatalan akses di pelayan dibuat oleh admin
+    /// (SePadan: Sambungan PC → Batalkan PC; Apps Script: daftar peranti).
+    /// Gagal-tertutup jika fail rosak atau simpanan belum selesai.
+    /// </summary>
+    public void PutuskanSambungan()
+    {
+        lock (_simpanLock)
+        {
+            if (File.Exists(_laluanPenandaMigrasi))
+                throw new InvalidOperationException("Migrasi backend belum dimuktamadkan; sambungan tidak boleh diputuskan.");
+            if (File.Exists(_laluanPenanda))
+                throw new InvalidOperationException("Simpanan tetapan belum selesai; gunakan Pulihkan tetapan rosak.");
+            if (!File.Exists(_laluanTetapan) && !File.Exists(_laluanRahsia))
+                throw new InvalidOperationException("Tiada sambungan disimpan pada PC ini.");
+
+            var tetapan = BacaObjekJson(_laluanTetapan, false);
+            var rahsia = BacaObjekJson(_laluanRahsia, true);
+            tetapan.Remove("apiUrl");
+            rahsia.Remove("rahsiaEnjin");
+            var tetapanBytes = Encoding.UTF8.GetBytes(tetapan.ToJsonString());
+            var rahsiaBytes = ProtectedData.Protect(Encoding.UTF8.GetBytes(rahsia.ToJsonString()), null, DataProtectionScope.CurrentUser);
+
+            var penandaSediaAda = File.Exists(_laluanPenanda);
+            File.WriteAllText(_laluanPenanda, "pending", Encoding.ASCII);
+            var tetapanSudahDitulis = false;
+            try
+            {
+                TulisAtomik(_laluanTetapan, tetapanBytes);
+                tetapanSudahDitulis = true;
+                TulisAtomik(_laluanRahsia, rahsiaBytes);
+                if (BacaApiUrl() is not null || BacaRahsia() is not null)
+                    throw new InvalidOperationException("Sambungan tidak dapat diputuskan; fail tempatan tidak sepadan.");
+                File.Delete(_laluanPenanda);
+            }
+            catch
+            {
+                if (!tetapanSudahDitulis && !penandaSediaAda) File.Delete(_laluanPenanda);
+                throw;
+            }
+        }
+    }
+
+    /// <summary>
     /// Null juga apabila penanda migrasi Companion masih wujud: pasangan yang
     /// disalin tetapi belum dimuktamadkan tidak pernah diaktifkan.
     /// </summary>
@@ -401,7 +446,7 @@ public sealed class DpapiRahsiaEnjinStore : IRahsiaEnjinStore
         var apiOk = BacaApiUrl() is not null;
 
         var sebab = rahsiaOk
-            ? (apiOk ? "" : "apiUrl dalam tetapan.json tiada atau bukan endpoint Apps Script Web App yang sah; tiada penghantaran.")
+            ? (apiOk ? "" : "apiUrl dalam tetapan.json tiada atau bukan endpoint Apps Script atau SePadan yang sah; tiada penghantaran.")
             : "Fail rahsia enjin tidak dapat dinyahsulit/dibaca pada akaun Windows ini; tiada penghantaran.";
 
         return new StatusRahsiaEnjin
@@ -499,8 +544,15 @@ public sealed class DpapiRahsiaEnjinStore : IRahsiaEnjinStore
         return SahkanApiUrl(mentah) ? mentah : null;
     }
 
-    /// <summary>Accept only a complete deployed Apps Script Web App endpoint.</summary>
+    /// <summary>
+    /// Endpoint backend yang dibenarkan dalam tetapan: Apps Script Web App (legasi)
+    /// atau endpoint enjin SePadan yang dibenam. Kedua-duanya disemak ketat di bawah.
+    /// </summary>
     public static bool SahkanApiUrl(string? nilai)
+        => SahkanEndpointAppsScript(nilai) || SasaranSepadan.SahkanEndpoint(nilai);
+
+    /// <summary>Accept only a complete deployed Apps Script Web App endpoint.</summary>
+    public static bool SahkanEndpointAppsScript(string? nilai)
     {
         if (string.IsNullOrWhiteSpace(nilai)) return false;
         if (!Uri.TryCreate(nilai, UriKind.Absolute, out var u)) return false;

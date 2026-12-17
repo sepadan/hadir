@@ -1,6 +1,32 @@
 # Blueprint HADIR — SK Paya Redan
 
-**Versi 2.43 · 3 November 2026**
+**Versi 2.44 · 17 Disember 2026**
+
+### Sokongan kod HS1 SePadan (Desktop 1.0.26 calon, belum diterbitkan)
+
+Desktop kini menerima dua keluarga kod sambungan: `HC1` (Google Apps
+Script, legasi) dan `HS1` (enjin SePadan, `/api/v1/hadir-enjin`). Kod HS1
+dinyahkod dengan bentuk JSON `[endpoint, rahsia64hex]` yang sama, panjang
+≤ 600 aksara selepas ruang putih dibuang; endpoint mesti tepat pada origin
+SePadan yang dibenam dalam binaan (`SasaranSepadan.OriginDibenarkan`, kini
+staging) dengan laluan `/api/v1/hadir-enjin`. HC1 hanya menerima endpoint
+Apps Script; HS1 hanya menerima endpoint SePadan. `tetapan.json`/`rahsia.dat`
+DPAPI kekal; token `HD1.<id>.<rahsia>` disimpan seperti sebelum ini dan
+digunakan semula tanpa memasukkan kod setiap kali selagi token sah.
+
+Penebusan HS1 memanggil `moeisSambungTukar(kod, mengganti, idPerantiLama)`.
+Ganti PC hanya dihantar apabila PC ini sudah memegang token bagi endpoint
+SePadan yang sama; pertukaran daripada Apps Script ke SePadan mendaftar
+sebagai PC baharu. Klaim SePadan memulangkan `tuntutan` (32 hex) dan Desktop
+menghantarnya dalam `moeisJobLepas` (`[id,pemilik,tuntutan,token]`) dan
+`moeisJobSelesai` (`[id,keputusan,mesej,bil,pemilik,tuntutan,token]`); klien
+Apps Script mengekalkan bentuk lama. `EngineSettingsDialog` memaparkan jenis
+sambungan dan ID PC, serta menyediakan **Putuskan sambungan PC ini** yang
+memadam `apiUrl`/`rahsiaEnjin` sahaja tanpa menyentuh akaun idMe. Pembatalan
+akses di pelayan kekal tindakan admin (SePadan: Batalkan PC; GAS: daftar
+peranti). Ujian: `SePadanSambunganTests` dan `KitaranPenghantaranTests`;
+ujian Windows/xUnit belum dijalankan dalam sesi ini. Manifest `kemas-kini`
+kekal 1.0.25; tiada kemas kini diterbitkan.
 
 ### Pembetulan penebusan kod Desktop
 

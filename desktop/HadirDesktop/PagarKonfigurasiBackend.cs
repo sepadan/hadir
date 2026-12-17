@@ -161,10 +161,24 @@ public sealed class PagarKonfigurasiBackend
             lock (_pagar._kunci) _pagar._diklaim.Remove(id);
         }
 
+        public async Task LepasAsync(string id, string pemilik, string? tuntutan, CancellationToken ct = default)
+        {
+            Wajib(KaedahLepas, id);
+            await _dalaman.LepasAsync(id, pemilik, tuntutan, ct).ConfigureAwait(false);
+            lock (_pagar._kunci) _pagar._diklaim.Remove(id);
+        }
+
         public async Task SelesaiAsync(string id, string keputusan, string mesej, int? bilHadirSelepas, string pemilik, CancellationToken ct = default)
         {
             Wajib(KaedahSelesai, id);
             await _dalaman.SelesaiAsync(id, keputusan, mesej, bilHadirSelepas, pemilik, ct).ConfigureAwait(false);
+            lock (_pagar._kunci) _pagar._diklaim.Remove(id);
+        }
+
+        public async Task SelesaiAsync(string id, string keputusan, string mesej, int? bilHadirSelepas, string pemilik, string? tuntutan, CancellationToken ct = default)
+        {
+            Wajib(KaedahSelesai, id);
+            await _dalaman.SelesaiAsync(id, keputusan, mesej, bilHadirSelepas, pemilik, tuntutan, ct).ConfigureAwait(false);
             lock (_pagar._kunci) _pagar._diklaim.Remove(id);
         }
     }
