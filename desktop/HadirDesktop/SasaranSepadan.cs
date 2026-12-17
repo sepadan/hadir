@@ -49,11 +49,21 @@ public static class SasaranSepadan
         if (string.IsNullOrWhiteSpace(nilai)) return false;
         if (!Uri.TryCreate(nilai, UriKind.Absolute, out var u)) return false;
         if (u.Scheme != Uri.UriSchemeHttps) return false;
-        if (!string.IsNullOrEmpty(u.UserInfo) || !u.IsDefaultPort) return false;
+        if (!string.IsNullOrEmpty(u.UserInfo)) return false;
         if (u.Query.Length != 0 || u.Fragment.Length != 0) return false;
         if (u.AbsolutePath != LaluanEnjin) return false;
         var origin = u.GetLeftPart(UriPartial.Authority);
         if (!originDibenarkan.Any(o => string.Equals((o ?? "").TrimEnd('/'), origin, StringComparison.OrdinalIgnoreCase))) return false;
+        // P45 · C42 · Port bukan lalai ditolak, kecuali tepat https://localhost:8787 dan hanya dalam binaan
+        // ujian setempat (HADIR_LOCAL_TEST). Binaan biasa menolak pengecualian ini walaupun senarai diberi.
+        if (!u.IsDefaultPort)
+        {
+#if HADIR_LOCAL_TEST
+            if (!string.Equals(origin, "https://localhost:8787", StringComparison.OrdinalIgnoreCase)) return false;
+#else
+            return false;
+#endif
+        }
         return string.Equals(nilai, origin + LaluanEnjin, StringComparison.Ordinal);
     }
 }

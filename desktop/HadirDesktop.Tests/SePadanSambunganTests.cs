@@ -400,10 +400,34 @@ public class SePadanSambunganTests
         Assert.True(SasaranSepadan.SahkanEndpoint(Url));
 #if HADIR_LOCAL_TEST
         Assert.True(SasaranSepadan.SahkanEndpoint(local));
+        Assert.True(SasaranSepadan.SahkanEndpoint(local, new[] { "https://localhost:8787" }));
         Assert.True(SambunganDesktopClient.SasaranDipercayai(local, null, Array.Empty<string>()));
 #else
         Assert.False(SasaranSepadan.SahkanEndpoint(local));
+        // Walaupun senarai diberi secara eksplisit, binaan biasa tetap menolak port 8787.
+        Assert.False(SasaranSepadan.SahkanEndpoint(local, new[] { "https://localhost:8787" }));
         Assert.Throws<InvalidOperationException>(() => KodSambungan.Baca(Kod("HS1", local)));
+#endif
+    }
+
+    [Fact]
+    public void C42_PortException_IsLimitedToExactLocalTestOrigin()
+    {
+        // Pengecualian port tidak boleh membuka hos, port, skema atau laluan lain.
+        string[] allowLocal = { "https://localhost:8787" };
+        Assert.False(SasaranSepadan.SahkanEndpoint("https://localhost:8788/api/v1/hadir-enjin", allowLocal));
+        Assert.False(SasaranSepadan.SahkanEndpoint("http://localhost:8787/api/v1/hadir-enjin", allowLocal));
+        Assert.False(SasaranSepadan.SahkanEndpoint("https://localhost:8787/lain", allowLocal));
+        Assert.False(SasaranSepadan.SahkanEndpoint("https://localhost:8787/api/v1/hadir-enjin?x=1", allowLocal));
+        Assert.False(SasaranSepadan.SahkanEndpoint("https://user@localhost:8787/api/v1/hadir-enjin", allowLocal));
+        Assert.False(SasaranSepadan.SahkanEndpoint("https://localhost:8787.evil.example/api/v1/hadir-enjin", allowLocal));
+        Assert.False(SasaranSepadan.SahkanEndpoint("https://127.0.0.1:8787/api/v1/hadir-enjin", allowLocal));
+        Assert.False(SasaranSepadan.SahkanEndpoint("https://localhost:8787/api/v1/hadir-enjin/", allowLocal));
+#if HADIR_LOCAL_TEST
+        Assert.True(SasaranSepadan.SahkanEndpoint("https://localhost:8787/api/v1/hadir-enjin", allowLocal));
+        Assert.False(SasaranSepadan.SahkanEndpoint("https://192.168.1.10:8787/api/v1/hadir-enjin", allowLocal));
+#else
+        Assert.False(SasaranSepadan.SahkanEndpoint("https://localhost:8787/api/v1/hadir-enjin", allowLocal));
 #endif
     }
 

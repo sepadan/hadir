@@ -292,7 +292,7 @@ Binaan biasa hanya menerima origin staging SePadan. Untuk ujian Windows dengan
 
     dotnet build desktop/HadirDesktop.sln -p:HADIRLocalTest=true
 
-Binaan itu menambah `https://localhost:8787` (simbol `HADIR_LOCAL_TEST`).
+Binaan itu menambah `https://localhost:8787` (simbol `HADIR_LOCAL_TEST`). Pengecualian port bukan lalai hanya untuk origin tepat itu; binaan biasa kekal menolak `localhost:8787` walaupun senarai origin diberi secara eksplisit.
 Platform menjalankan `npm run dev` pada `https://localhost:8787` dengan
 `wrangler.local.toml` (`HADIR_ENGINE_LOCAL=1`, `APP_ORIGIN` setempat, tiada
 `SEPADAN_ENV`); `node tools/check-local-test.mjs` mengesahkan konfigurasi.
