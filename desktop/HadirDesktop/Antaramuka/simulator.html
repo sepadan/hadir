@@ -1,0 +1,41 @@
+<!doctype html><html lang="ms"><meta charset="utf-8"><title>Simulator MOEIS</title>
+<style>body{font:14px 'Segoe UI',sans-serif;margin:0;background:#f4f6fb;color:#1d2440}header{background:#2b3a78;color:#fff;padding:12px 20px}main{padding:18px 20px}
+.alat{display:flex;gap:14px;flex-wrap:wrap;align-items:end;margin:12px 0}label{display:grid;gap:3px;font-size:12px}select,input[type=text]{font:inherit;padding:6px 8px;border:1px solid #b7bfd9;border-radius:5px}
+table{width:100%;border-collapse:collapse;background:#fff}td,th{padding:7px 10px;border:1px solid #dde2f0;text-align:left}button{padding:8px 14px;border:0;border-radius:6px;background:#2b3a78;color:#fff;font:inherit}
+#statusBadge{padding:4px 10px;border-radius:12px;background:#ffe9b8;font-size:12px;font-weight:600}#statusBadge.sah{background:#cdeed9}
+.sweet-alert{display:none;position:fixed;inset:30% 0 auto;margin:auto;width:340px;padding:22px;background:#fff;border-radius:8px;box-shadow:0 12px 50px rgb(0 0 0/.35);text-align:center}.sweet-alert.buka{display:block}</style>
+<header><b>MOEIS SIMULATOR</b> (bukan laman KPM)</header>
+<main><a href="#kehadiranharian" data-target="#kehadiranharian">Kehadiran Harian</a>
+<div id="kehadiranharian" hidden><div class="alat"><label>Tarikh<input type="text" id="tkh_HH" size="11"></label><label>Tahun<select id="txtThnting"></select></label><label>Kelas<select id="txtNamakelas"></select></label><span id="statusBadge"></span><button id="kemaskiniKehadiran" type="button">Kemaskini kehadiran</button></div>
+<div id="kehadiran"><table><thead><tr><th>Hadir</th><th>Nama murid (rekaan)</th><th>Sebab tidak hadir</th></tr></thead><tbody></tbody></table></div></div></main>
+<div class="sweet-alert"></div>
+<script>
+const $=s=>document.querySelector(s),TAHUN=['SATU','DUA','TIGA','EMPAT','LIMA','ENAM'];let d
+const buat=(n,o,...a)=>{const e=Object.assign(document.createElement(n),o);e.append(...a);return e}
+const pilih=(s,l)=>s.replaceChildren(buat('option',{value:'',textContent:'-- PILIH --'}),...l.map(([v,t])=>buat('option',{value:v,textContent:t})))
+const kelas=()=>$('#txtThnting').value&&$('#txtNamakelas').value?$('#txtThnting').value+' '+$('#txtNamakelas').value:'',iso=()=>$('#tkh_HH').value.split('/').reverse().join('-')
+function sebab(td,t){
+  const k=buat('select',{className:'selectkategori'}),s=buat('select',{className:'selectsebab'})
+  pilih(k,d.katalog.map(x=>[x.kategori,x.kategori+' - '+x.label]));const isi=()=>pilih(s,(d.katalog.find(x=>x.kategori===k.value)?.sebab??[]).map(x=>[x,x]))
+  k.onchange=isi;isi();td.replaceChildren(k,' ',s);if(t){k.value=t[0];isi();s.value=t[1]}
+}
+function papar(){
+  const k=kelas(),h=d.helaian[k+'|'+iso()]??{tanda:{},disahkan:false},b=$('#statusBadge');b.textContent=h.disahkan?'TELAH DISAHKAN':'MENUNGGU PENGESAHAN';b.className=h.disahkan?'sah':''
+  $('tbody').replaceChildren(...(d.kelas[k]??[]).map((n,i)=>{const id='m'+i,c=buat('input',{type:'checkbox',className:'case-hadir',checked:!h.tanda[id]}),td=buat('td',{className:'sebabthadir'})
+    c.setAttribute('data-idpelajar',id);c.setAttribute('data-namapelajar',n);c.onchange=()=>c.checked?td.replaceChildren():sebab(td);if(h.tanda[id])sebab(td,h.tanda[id]);return buat('tr',{},buat('td',{},c),buat('td',{textContent:n}),td)}))
+}
+function dialog(tajuk,...b){const s=$('.sweet-alert');s.replaceChildren(buat('h2',{textContent:tajuk}),...b);s.className='sweet-alert buka'}
+const tutup=()=>$('.sweet-alert').className='sweet-alert'
+async function simpan(sahkan){
+  const tanda={};for(const c of document.querySelectorAll('.case-hadir'))if(!c.checked){const t=c.closest('tr');tanda[c.dataset.idpelajar]=[t.querySelector('.selectkategori').value,t.querySelector('.selectsebab').value]}
+  if(Object.values(tanda).some(t=>!t[0]||!t[1]))return dialog('Pilih kategori dan sebab.',buat('button',{textContent:'OK',onclick:tutup}))
+  const r=await fetch('/simpan',{method:'POST',body:JSON.stringify({kelas:kelas(),tarikh:iso(),tanda,sahkan})})
+  if(!r.ok)return dialog('Gagal.',buat('button',{textContent:'OK',onclick:tutup}))
+  d=await (await fetch('/data')).json();papar();dialog('Berjaya.',buat('button',{textContent:'OK',onclick:tutup}))
+}
+$('[data-target]').onclick=e=>{e.preventDefault();$('#kehadiranharian').hidden=false}
+$('#txtThnting').onchange=()=>{const t=$('#txtThnting').value;pilih($('#txtNamakelas'),Object.keys(d.kelas).filter(k=>k.startsWith(t+' ')).map(k=>[k.slice(2),k.slice(2)]));papar()}
+$('#txtNamakelas').onchange=$('#tkh_HH').onchange=papar
+$('#kemaskiniKehadiran').onclick=()=>kelas()&&dialog('Simpan kehadiran?',buat('button',{className:'simpan',textContent:'Simpan',onclick:()=>simpan(false)}),' ',buat('button',{className:'simpansah',textContent:'Simpan & Sahkan',onclick:()=>simpan(true)}))
+fetch('/data').then(r=>r.ok?r.json():location.reload()).then(x=>{d=x;$('#tkh_HH').value=new Date(Date.now()+288e5).toISOString().slice(0,10).split('-').reverse().join('/');pilih($('#txtThnting'),TAHUN.map((t,i)=>[String(i+1),'TAHUN '+t]));$('#txtThnting').onchange();$('#kehadiranharian').hidden=false})
+</script></html>

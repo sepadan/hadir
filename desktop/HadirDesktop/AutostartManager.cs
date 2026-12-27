@@ -63,16 +63,18 @@ public sealed class AutostartManager : IAutostartManager
 
     private readonly IRegistryRunKey _kunci;
     private readonly string _laluanExe;
+    private readonly string _nama;
 
-    public AutostartManager(IRegistryRunKey kunci, string? laluanExe = null)
+    public AutostartManager(IRegistryRunKey kunci, string? laluanExe = null, string nama = NamaNilai)
     {
         _kunci = kunci;
+        _nama = nama;
         _laluanExe = laluanExe ?? Environment.ProcessPath ?? "HadirDesktop.exe";
     }
 
-    public bool Ada() => _kunci.Baca(NamaNilai) != null;
+    public bool Ada() => _kunci.Baca(_nama) != null;
 
-    public void Daftar() => _kunci.Tulis(NamaNilai, _laluanExe);
+    public void Daftar() => _kunci.Tulis(_nama, _laluanExe);
 
-    public void Buang() => _kunci.Padam(NamaNilai);
+    public void Buang() => _kunci.Padam(_nama);
 }

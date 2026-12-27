@@ -551,6 +551,9 @@ public sealed class PemilikTugasanStore
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "HadirDesktop", "id-pemilik.json");
 
+    /// <summary>PC ini pernah menggunakan sistem HADIR lama (tetapan enjin atau ID pemilik wujud).</summary>
+    public static bool SistemLamaWujud() => new DpapiRahsiaEnjinStore().AdaFailBackend || File.Exists(LaluanLalai());
+
     /// <summary>
     /// The stable owner id, or an EMPTY string when one could neither be read
     /// nor persisted. Empty means "do not claim" — an owner id that does not

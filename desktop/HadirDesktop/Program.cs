@@ -6,8 +6,13 @@ namespace HadirDesktop;
 
 internal static class Program
 {
+    // Binaan ujian mempunyai nama sendiri supaya boleh berjalan bersebelahan HADIR yang digunakan sekolah.
+#if HADIR_UJIAN
+    private const string MutexName = @"Global\HadirDesktopUjian.SingleInstance";
+#else
     private const string MutexName = @"Global\HadirDesktop.SingleInstance";
-    private const string SignalName = @"Global\HadirDesktop.SingleInstance.Signal";
+#endif
+    private const string SignalName = MutexName + ".Signal";
 
     private const int AttachParentProcess = -1;
     private const int StdOutputHandle = -11;
@@ -47,17 +52,31 @@ internal static class Program
         // running. Runs on the STA UI thread, so the MessageBox is safe.
         new WebView2RuntimeGuard(new WebView2RuntimeCheck()).AmaranJikaTiada();
 
+        // Pemasangan 1.0.x yang masih menggunakan sistem lama kekal pada paparan lama selepas kemas kini, sehingga pengguna
+        // memilih SePadan (--sepadan) atau PC ini sudah disambungkan. Penghantaran sekolah tidak berhenti kerana kemas kini.
+        var stor = new Sepadan.StorSepadan();
+        if (PilihSepadan(args, stor.AdaFailSambungan, PemilikTugasanStore.SistemLamaWujud()))
+        {
+            var tetingkap = new Sepadan.TetingkapSepadan(stor, mulaTersembunyi: args.Contains("--dulang"));
+            MulaPendengar(singleInstance, tetingkap, tetingkap.Tunjuk);
+            tetingkap.FormClosed += (_, _) => Application.ExitThread();
+            Application.Run(tetingkap);
+            return;
+        }
+
         var mainForm = new MainForm();
 
-        // Listen for a second-launch signal on a background thread and marshal to the UI thread.
-        var listenerThread = new System.Threading.Thread(() => SignalListenerLoop(singleInstance, mainForm))
-        {
-            IsBackground = true,
-        };
-        listenerThread.Start();
+        MulaPendengar(singleInstance, mainForm, mainForm.BringToFrontFromSecondLaunch);
 
         Application.Run(mainForm);
     }
+
+    internal static bool PilihSepadan(string[] args, bool adaSambungan, bool adaSistemLama) =>
+        Sepadan.BinaanSepadan.Ujian || adaSambungan || !adaSistemLama || args.Contains("--sepadan");
+
+    // Listen for a second-launch signal on a background thread and marshal to the UI thread.
+    private static void MulaPendengar(SingleInstance singleInstance, Form tetingkap, Action tunjuk) =>
+        new System.Threading.Thread(() => SignalListenerLoop(singleInstance, tetingkap, tunjuk)) { IsBackground = true }.Start();
 
     /// <summary>
     /// Tulis versi ke stdout. Exe ini ialah subsistem GUI (WinExe): apabila
@@ -89,7 +108,7 @@ internal static class Program
         Console.Out.Flush();
     }
 
-    private static void SignalListenerLoop(SingleInstance singleInstance, MainForm mainForm)
+    private static void SignalListenerLoop(SingleInstance singleInstance, Form mainForm, Action tunjuk)
     {
         while (!mainForm.IsDisposed)
         {
@@ -99,7 +118,7 @@ internal static class Program
                 {
                     if (mainForm.IsHandleCreated && !mainForm.IsDisposed)
                     {
-                        mainForm.BeginInvoke(new Action(mainForm.BringToFrontFromSecondLaunch));
+                        mainForm.BeginInvoke(tunjuk);
                     }
                 }
                 catch (ObjectDisposedException)

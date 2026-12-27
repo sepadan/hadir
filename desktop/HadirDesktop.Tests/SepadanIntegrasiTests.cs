@@ -1,0 +1,313 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using System.Windows.Forms;
+using HadirDesktop.Sepadan;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+using Xunit;
+
+namespace HadirDesktop.Tests;
+
+/// <summary>Ujian yang memerlukan repo sepadan/platform dan Node: tetapkan HADIR_PLATFORM kepada folder repo itu.</summary>
+public sealed class FactPlatformAttribute : FactAttribute
+{
+    public FactPlatformAttribute() { if (Environment.GetEnvironmentVariable("HADIR_PLATFORM") is null) Skip = "HADIR_PLATFORM tidak ditetapkan."; }
+}
+
+/// <summary>Portal SePadan SEBENAR (Worker + D1 dalam memori) pada 127.0.0.1 dengan data rekaan.</summary>
+internal sealed class PortalNode : IDisposable
+{
+    private readonly Process _p;
+    private readonly HttpClient _kawal = new();
+    private readonly string _asas;
+    public bool Terputus;
+    public HttpClient Http { get; }
+
+    public PortalNode()
+    {
+        _p = Process.Start(new ProcessStartInfo("node", "tools/pelayan-desktop.mjs") { WorkingDirectory = Environment.GetEnvironmentVariable("HADIR_PLATFORM"), RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true })!;
+        string? b;
+        while ((b = _p.StandardOutput.ReadLine()) is not null && !b.StartsWith("SEDIA")) { }
+        _asas = "http://127.0.0.1:" + b!.Split(' ')[1];
+        Http = new HttpClient(new Alih(this));
+    }
+    /// <summary>Alamat staging yang dibenam dialihkan ke pelayan setempat; tiada permintaan keluar dari PC.</summary>
+    private sealed class Alih(PortalNode n) : DelegatingHandler(new SocketsHttpHandler())
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            if (n.Terputus) throw new HttpRequestException("terputus");
+            r.RequestUri = new Uri(n._asas + r.RequestUri!.PathAndQuery);
+            return base.SendAsync(r, ct);
+        }
+    }
+    public async Task<JsonElement> Kawal(object o)
+    {
+        var r = await _kawal.PostAsync(_asas + "/kawal", new StringContent(JsonSerializer.Serialize(o), Encoding.UTF8, "application/json"));
+        var t = await r.Content.ReadAsStringAsync();
+        Assert.True(r.IsSuccessStatusCode, t);
+        return JsonDocument.Parse(t).RootElement;
+    }
+    public Task<JsonElement> Guru(params object[][] tanda) => Kawal(new { op = "guru", tanda });
+    public async Task<string> Kod(string saluran = "ujian") => (await Kawal(new { op = "kod", saluran })).GetProperty("kod").GetString()!;
+    public async Task<string> Rekod() => (await Kawal(new { op = "lihat" })).GetProperty("tanda").GetRawText();
+    public static string[] Murid => Enumerable.Range(1, 30).Select(n => "MURID REKAAN " + (char)(65 + (n - 1) % 26) + (n > 26 ? "A" : "B")).Order(StringComparer.Ordinal).ToArray();
+    public void Dispose() { _p.StandardInput.Close(); if (!_p.WaitForExit(5000)) _p.Kill(); Http.Dispose(); _kawal.Dispose(); }
+}
+
+public class SepadanIntegrasiTests
+{
+    private const string Kelas = "2 BIJAK";
+
+    [FactPlatform]
+    public async Task PortalSebenar_KitaranPenuh()
+    {
+        using var portal = new PortalNode();
+        using var f = new FolderSementara();
+        var stor = new StorSepadan(f.Laluan);
+        // Saluran "sebenar" dalam pangkalan data rekaan, dengan halaman palsu: saluran ujian tidak pernah mengubah rekod daripada simulator.
+        await portal.Kawal(new { op = "mod", mod = "sebenar" });
+        var kod = await portal.Kod("sebenar");
+        var s = await PelayanSepadan.SambungAsync(portal.Http, KodApi.Baca(kod), stor, default);
+        Assert.Equal(("SK Paya Redan", "JBA5054", "sebenar"), (s.Sekolah, s.KodSekolah, s.Saluran));
+        await Assert.ThrowsAsync<RalatSambungan>(() => PelayanSepadan.SambungAsync(portal.Http, KodApi.Baca(kod), new StorSepadan(f.Laluan + "-2"), default)); // sekali guna
+        Assert.Equal(s, stor.BacaSambungan());
+
+        var h = new HalamanPalsu { Simulator = false };
+        var kelas = h.Tambah(Kelas, PortalNode.Murid);
+        var catatan = new List<string>();
+        EnjinSepadan Enjin() => new(new PelayanSepadan(portal.Http, s), h, stor, "sebenar", (j, k, t) => catatan.Add(j + "|" + t), tunggu: _ => Task.CompletedTask, sebenarDibuka: true);
+        async Task<string> Pusing(EnjinSepadan e, bool paksa = false) => (await e.PusinganAsync(paksa ? TimeSpan.Zero : TimeSpan.FromHours(1), default)).Senarai.Single().Status;
+        var enjin = Enjin();
+
+        // Portal ke MOEIS.
+        await portal.Guru([0, "D", "DEMAM"]);
+        Assert.Equal("berjaya", await Pusing(enjin));
+        Assert.Equal((1, true, "DEMAM"), (kelas.Simpanan, kelas.Disahkan, kelas.Baris[0].Sebab));
+
+        // Tanda manual MOEIS menang: rekod portal diselaraskan, tiada simpanan.
+        h.Manual(Kelas, 4, "B", "WAKIL SEKOLAH");
+        await Pusing(enjin, true);
+        Assert.True(catatan.Last().StartsWith("selaras|"), string.Join(" / ", catatan));
+        Assert.Contains("\"MURID REKAAN CA\",\"B\",\"WAKIL SEKOLAH\"", await portal.Rekod());
+        Assert.Equal(1, kelas.Simpanan);
+
+        // Pembetulan guru: tanda milik SePadan dibuang, tanda baharu ditulis, tanda manual kekal.
+        await portal.Guru([2, "D", "SAKIT MATA"], [4, "B", "WAKIL SEKOLAH"]);
+        Assert.Equal("berjaya", await Pusing(enjin));
+        Assert.Equal(("", "SAKIT MATA", "WAKIL SEKOLAH", 2), (kelas.Baris[0].Kategori, kelas.Baris[2].Sebab, kelas.Baris[4].Sebab, kelas.Simpanan));
+
+        // Internet terputus sejurus selepas Simpan, aplikasi dibuka semula: dilapor tanpa simpanan kedua.
+        await portal.Guru([2, "D", "SAKIT MATA"], [4, "B", "WAKIL SEKOLAH"], [6, "D", "DEMAM"]);
+        h.SelepasSimpan = () => portal.Terputus = true;
+        await Assert.ThrowsAsync<RalatTalian>(() => Pusing(enjin));
+        h.SelepasSimpan = null; portal.Terputus = false;
+        enjin = Enjin();
+        Assert.Equal("berjaya", await Pusing(enjin));
+        Assert.Equal(3, kelas.Simpanan);
+
+        // Mod mati, kemudian batal.
+        var p = new PelayanSepadan(portal.Http, s);
+        await portal.Kawal(new { op = "mod", mod = "mati" });
+        Assert.False((await p.StatusAsync(default)).Aktif);
+        Assert.Equal(HasilPusingan.DimatikanPortal, (await enjin.PusinganAsync(TimeSpan.Zero, default)).Hasil);
+        await portal.Kawal(new { op = "mod", mod = "sebenar" });
+        await portal.Kawal(new { op = "batal", peranti = s.IdPeranti });
+        Assert.True((await Assert.ThrowsAsync<RalatDitolak>(() => p.StatusAsync(default))).AksesDitolak);
+    }
+
+    [FactPlatform]
+    public async Task PortalSebenar_SemuaHadir_DisahkanSekali()
+    {
+        using var portal = new PortalNode();
+        using var f = new FolderSementara();
+        var stor = new StorSepadan(f.Laluan);
+        var s = await PelayanSepadan.SambungAsync(portal.Http, KodApi.Baca(await portal.Kod()), stor, default);
+        var h = new HalamanPalsu();
+        var kelas = h.Tambah(Kelas, PortalNode.Murid);
+        await portal.Guru();
+        var e = new EnjinSepadan(new PelayanSepadan(portal.Http, s), h, stor, "ujian", (_, _, _) => { });
+        Assert.Equal("berjaya", (await e.PusinganAsync(TimeSpan.Zero, default)).Senarai.Single().Status);
+        Assert.Equal((1, true), (kelas.Simpanan, kelas.Disahkan));
+        await e.PusinganAsync(TimeSpan.Zero, default);
+        Assert.Equal(1, kelas.Simpanan);
+        // Tanda manual dalam simulator: rekod kehadiran tidak diubah; pengurus menyemak.
+        h.Manual(Kelas, 4, "B", "WAKIL SEKOLAH");
+        Assert.Equal("semakan_manual", (await e.PusinganAsync(TimeSpan.Zero, default)).Senarai.Single().Status);
+        Assert.Equal("[]", await portal.Rekod());
+    }
+
+    // ---------- WebView2 sebenar dengan halaman simulator ----------
+
+    internal static Task Sta(Func<Task> kerja)
+    {
+        var tcs = new TaskCompletionSource();
+        var t = new Thread(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+            SynchronizationContext.Current!.Post(async _ =>
+            {
+                try { await kerja(); tcs.SetResult(); } catch (Exception e) { tcs.SetException(e); } finally { Application.ExitThread(); }
+            }, null);
+            Application.Run();
+        }) { IsBackground = true };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        return tcs.Task;
+    }
+
+    private sealed class Ui(Control c) : IMarshalUi
+    {
+        public Task<T> JalankanAsync<T>(Func<Task<T>> kerja)
+        {
+            if (!c.InvokeRequired) return kerja();
+            var tcs = new TaskCompletionSource<T>();
+            c.BeginInvoke(async () => { try { tcs.SetResult(await kerja()); } catch (Exception e) { tcs.SetException(e); } });
+            return tcs.Task;
+        }
+    }
+
+    [Fact]
+    public Task WebView2_Simulator_TulisBuangSemakDanSesi() => Sta(async () =>
+    {
+        using var f = new FolderSementara();
+        using var borang = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new(-5000, 0), Size = new(1100, 800) };
+        var wv = new WebView2 { Dock = DockStyle.Fill };
+        borang.Controls.Add(wv);
+        borang.Show();
+        await wv.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(f.Laluan, "wv")));
+        var sim = new SimulatorMoeis();
+        sim.Pasang(wv.CoreWebView2);
+        var h = new HalamanMoeisWebView2(() => wv.CoreWebView2, new Ui(borang), true);
+        var hari = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd");
+
+        Assert.False(await h.SesiSahAsync(default));
+        await Assert.ThrowsAsync<RalatSesiTamat>(() => h.BukaAsync("1 BIJAK", hari, default));
+        sim.Sesi = true;
+        Assert.True(await h.SesiSahAsync(default));
+        Assert.Equal(HasilBuka.KelasTiada, await h.BukaAsync("1 TIADA", hari, default));
+        Assert.Equal(HasilBuka.Sedia, await h.BukaAsync("1 BIJAK", hari, default));
+        var a = (await h.BacaAsync(default))!;
+        Assert.Equal((12, true, false), (a.Baris.Count, a.Lengkap, a.Disahkan));
+
+        // Tulis dua baris, simpan, muat semula, baca balik.
+        Tulisan[] tulis = [new(1, "D", "DEMAM", "x"), new(3, "J", "BALIK KAMPUNG", "y")];
+        Assert.True(await h.UbahAsync(a, tulis, [], default));
+        Assert.Equal(HasilSimpan.Disimpan, await h.SimpanAsync(a.Selepas(tulis, [])!, default));
+        Assert.Equal(HasilBuka.Sedia, await h.BukaAsync("1 BIJAK", hari, default));
+        var b = (await h.BacaAsync(default))!;
+        Assert.True(b.Disahkan);
+        Assert.Equal(("D", "DEMAM", "J", "BALIK KAMPUNG"), (b.Baris[1].Kategori, b.Baris[1].Sebab, b.Baris[3].Kategori, b.Baris[3].Sebab));
+
+        // Buang satu; tukar satu.
+        tulis = [new(1, "D", "SAKIT MATA", "x")];
+        Assert.True(await h.UbahAsync(b, tulis, [3], default));
+        Assert.Equal(HasilSimpan.Disimpan, await h.SimpanAsync(b.Selepas(tulis, [3])!, default));
+        Assert.Equal(["SAKIT MATA"], sim.Lihat("1 BIJAK", hari).Tanda.Values.Select(v => v[1]));
+
+        // Halaman berubah selepas diisi: skrip yang sama dengan klik menolaknya.
+        await h.BukaAsync("1 BIJAK", hari, default);
+        var c = (await h.BacaAsync(default))!;
+        tulis = [new(5, "D", "DEMAM", "x")];
+        Assert.True(await h.UbahAsync(c, tulis, [], default));
+        await wv.CoreWebView2.ExecuteScriptAsync("document.querySelectorAll('.case-hadir')[7].click()");
+        Assert.False((await h.BacaAsync(default))!.Lengkap); // tanda tanpa sebab
+        Assert.Equal(HasilSimpan.Berubah, await h.SimpanAsync(c.Selepas(tulis, [])!, default));
+        Assert.Equal(2, sim.Lihat("1 BIJAK", hari).Simpanan);
+
+        // Enjin penuh atas WebView2: portal demo, empat kelas.
+        var demo = new PortalDemo();
+        var e = new EnjinSepadan(new PelayanBersimulator(demo, sim), h, new StorSepadan(f.Laluan), "ujian", (_, _, _) => { });
+        var r = await e.PusinganAsync(TimeSpan.Zero, default);
+        for (var i = 0; i < 3 && r.Senarai.Any(t => t.Status != "berjaya"); i++) r = await e.PusinganAsync(TimeSpan.FromHours(1), default);
+        Assert.All(r.Senarai, t => Assert.Equal("berjaya", t.Status));
+        sim.TandaManual("4 BIJAK", hari, 0, "D", "DEMAM");
+        await e.PusinganAsync(TimeSpan.Zero, default);
+        Assert.Contains((await demo.SenaraiAsync(default)), t => t.Kelas == "4 BIJAK" && t.Mesej.Contains("mengikut MOEIS"));
+    });
+
+    [Fact]
+    public async Task Simulator_TidakMenjawabTanpaSesi_DanTidakMenyimpanNamaTerang()
+    {
+        using var f = new FolderSementara();
+        var sim = new SimulatorMoeis(f.Laluan);
+        Assert.Equal(401, sim.Jawab("GET", new Uri(SimulatorMoeis.Asal + "/data"), "").Kod);
+        sim.Pastikan("1 BIJAK", ["NAMA UJIAN KHAS"]);
+        Assert.DoesNotContain("NAMA UJIAN", Encoding.UTF8.GetString(await File.ReadAllBytesAsync(Path.Combine(f.Laluan, "simulator.dat"))));
+    }
+
+    // ---------- keseluruhan aplikasi + tangkap layar ----------
+
+    [Fact]
+    public Task Aplikasi_DemoDariKosongHinggaSelesai() => Sta(async () =>
+    {
+        var folderTangkap = Environment.GetEnvironmentVariable("HADIR_TANGKAP");
+        using var f = new FolderSementara();
+        var stor = new StorSepadan(f.Laluan);
+        stor.SimpanTetapan(new() { Tema = "terang" });
+        using var t = new TetingkapSepadan(stor) { StartPosition = FormStartPosition.Manual, Location = new(-6000, 0), ShowInTaskbar = false };
+        t.Tunjuk();
+        async Task Tunggu(Func<Task<bool>> s, string apa) { for (var i = 0; i < 600; i++) { if (await s()) return; await Task.Delay(100); } Assert.Fail("Tamat masa: " + apa); }
+        async Task<string> Js(string js) => t.PaparanUi.CoreWebView2 is { } w ? JsonSerializer.Deserialize<string?>(await w.ExecuteScriptAsync("String(" + js + ")")) ?? "" : "";
+        Task Klik(string teks) => Js("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===" + JsonSerializer.Serialize(teks) + ")?.click()");
+        async Task Tangkap(string nama)
+        {
+            Assert.Equal("true", await Js("document.documentElement.scrollWidth<=innerWidth&&document.querySelector('#isi').scrollWidth<=document.querySelector('#isi').clientWidth+1"));
+            if (folderTangkap is null) return;
+            await Task.Delay(500);
+            using var g = await Gambar(t.PaparanUi);
+            var m = t.PaparanMoeis;
+            if (m.Left >= 0) { using var gm = await Gambar(m); using var gr = System.Drawing.Graphics.FromImage(g); gr.DrawImage(gm, m.Bounds); }
+            g.Save(Path.Combine(folderTangkap, nama + ".png"));
+        }
+        await Tunggu(async () => (await Js("document.body.innerText")).Contains("Sambung ke SePadan"), "paparan pertama");
+        await Tangkap("01-sambung");
+        await Js("(document.querySelector('#kod').value='HS1.salah',[...document.querySelectorAll('button')].find(b=>b.textContent==='Sambung').click())");
+        await Tunggu(async () => (await Js("document.querySelector('.ralat').textContent")).Contains("Kod API tidak sah"), "ralat kod");
+
+        stor.SimpanSambungan(PortalDemo.Sambungan);
+        await t.SambungAsync(PortalDemo.Sambungan);
+        await Tunggu(async () => (await Js("document.body.innerText")).Contains("Kelas hari ini"), "papan pemuka");
+        await Tangkap("02-utama-dijeda");
+        // Keadaan berubah semasa butang ditekan: butang yang sama mesti kekal sehingga penunjuk dilepaskan.
+        await Js("(window.b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Mula'),b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})))");
+        t.Enjin.Catat("info", "", "Perubahan semasa menekan.");
+        await Task.Delay(300);
+        Assert.Equal("true", await Js("window.b.isConnected"));
+        await Js("window.b.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}))");
+        await Tunggu(async () => (await Js("document.body.innerText")).Contains("Perubahan semasa menekan"), "lukis selepas dilepaskan");
+        await Klik("Mula");
+        await Tunggu(async () => (await Js("document.body.innerText")).Contains("Log masuk MOEIS diperlukan"), "menunggu sesi");
+        await Tangkap("03-sesi-tamat");
+        await Js("pergi('moeis')");
+        await Tunggu(() => Task.FromResult(t.PaparanMoeis.Left >= 0), "halaman MOEIS dipaparkan");
+        await Tangkap("04-moeis");
+        await t.PaparanMoeis.CoreWebView2.ExecuteScriptAsync("document.getElementById('masuk').click()");
+        await Tunggu(() => Task.FromResult(t.Enjin.Gambaran.Kelas.Count(k => k.Status == "berjaya") == 4), "empat kelas selesai");
+        await Js("pergi('utama')");
+        await Tangkap("05-utama-selesai");
+        await Js("document.querySelector('#tanya').click()");
+        await Tangkap("06-bantuan");
+        await Js("pergi('penyelarasan')"); await Tangkap("07-penyelarasan");
+        await Js("pergi('aktiviti')"); await Tangkap("08-aktiviti");
+        await Js("pergi('tetapan')"); await Tangkap("09-tetapan");
+        stor.SimpanTetapan(stor.BacaTetapan() with { Tema = "gelap" });
+        t.Enjin.Catat("info", "", "Tema ditukar.");
+        await Js("pergi('utama')"); await Tunggu(async () => await Js("document.documentElement.dataset.tema") == "gelap", "tema gelap");
+        await Tangkap("10-utama-gelap");
+        await Js("pergi('penyelarasan')"); await Tangkap("11-penyelarasan-gelap");
+        t.ClientSize = t.LogicalToDeviceUnits(new System.Drawing.Size(500, 700));
+        foreach (var p in new[] { "utama", "penyelarasan", "moeis", "aktiviti", "tetapan" }) { await Js("pergi('" + p + "')"); await Task.Delay(300); await Tangkap("12-kecil-" + p); }
+        Assert.Equal("", await Js("[...document.querySelectorAll('button')].filter(b=>!b.closest('dialog')&&!(b.textContent.trim()||b.getAttribute('aria-label'))).map(b=>b.outerHTML).join()"));
+        await t.Enjin.TutupAsync();
+        Assert.Equal(PortalDemo.Sambungan, stor.BacaSambungan());
+    });
+
+    private static async Task<System.Drawing.Bitmap> Gambar(WebView2 w)
+    {
+        using var m = new MemoryStream();
+        await w.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, m);
+        return new System.Drawing.Bitmap(m);
+    }
+}
