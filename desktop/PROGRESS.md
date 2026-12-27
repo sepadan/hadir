@@ -1,5 +1,10 @@
 # HADIR Desktop — Progress (iteration 2 / Phase 1 hardening)
 
+## 2.1.0 (keluaran draf) — 28 Disember 2026
+
+- Penghantaran MOEIS sebenar dibuka dalam binaan biasa (P65), log masuk idMe automatik daripada 1.0.25, dan kemas kini automatik daripada portal.
+- `dotnet test`: 1272 lulus. Kemas kini automatik diuji hujung ke hujung dengan salinan terasing: berjaya dengan tetapan kekal, dan exe rosak dipulihkan.
+
 ## 2.0.0 (binaan ujian, belum diedarkan) — 27 Disember 2026
 
 - Sambungan SePadan melalui satu kod API, enjin MOEIS kontrak 2 dan paparan baharu. Lihat `docs/SEPADAN.md`.

@@ -30,7 +30,7 @@ const JENIS={berjaya:'betul',selaras:'selaras',info:'info',amaran:'amaran',semak
 const HALAMAN={
   utama:['Utama','utama',['Portal SePadan menghantar kehadiran kepada PC ini. PC ini menyimpannya dalam MOEIS dan melaporkan hasilnya.','Jika seseorang menandakan murid terus dalam MOEIS, rekod SePadan mengikut MOEIS.','Mula menghidupkan enjin. Jeda menghentikannya selepas kelas semasa selamat. Selaras sekarang memeriksa semua kelas tanpa menunggu.']],
   penyelarasan:['Penyelarasan','selaras',['Setiap kelas yang diisi hari ini disenaraikan di sini.','Selesai bermaksud halaman MOEIS dimuat semula dan didapati sama.','Belum disahkan bermaksud Simpan sudah ditekan tetapi hasilnya belum dapat dilihat. PC tidak menyimpan kali kedua.','Perlu semakan bermaksud PC tidak pasti dan tidak mengubah apa-apa. Pengurus menyelesaikannya di portal.']],
-  moeis:['MOEIS','moeis',['Log masuk pada halaman rasmi yang dipaparkan. Kata laluan, OTP dan sesi kekal pada PC ini dan tidak dihantar ke SePadan.','Apabila sesi tamat, enjin berhenti seketika. Log masuk semula dan ia bersambung sendiri.']],
+  moeis:['MOEIS','moeis',['Log masuk pada halaman rasmi yang dipaparkan. Kata laluan, OTP dan sesi kekal pada PC ini dan tidak dihantar ke SePadan.','Akaun idMe menyimpan log masuk pada PC ini sahaja, disulitkan oleh Windows. Apabila sesi tamat dan ada kelas menunggu, aplikasi log masuk sendiri.','Jika idMe meminta OTP atau menolak kata laluan, enjin berhenti dan meminta anda log masuk.']],
   aktiviti:['Aktiviti','aktiviti',['Sejarah sejak aplikasi dibuka. Nama murid tidak direkodkan.']],
   tetapan:['Tetapan','tetapan',['Kod API dijana di portal: HADIR, Sambungan Desktop, Jana kod API. Kod digunakan sekali sahaja dan tamat selepas 15 minit.','Menutup tetingkap tidak menghentikan enjin. Ia terus berjalan pada ikon di sebelah jam Windows.']]
 }
@@ -83,7 +83,7 @@ const LUKIS={
     const g=k.g
     if(!k.sambungan)return [sambungan()]
     return [el('div',{className:'kad operasi'},el('div',{},el('h2',{},SESI[g.sesi][1]),el('p',{className:'redup'},k.sambungan.demo?'Ini MOEIS rekaan. Anda boleh menandakan murid sendiri di bawah untuk menguji penyelarasan dua hala.':k.simulator?'Ini MOEIS rekaan. Tanda yang anda buat di sini tidak mengubah rekod kehadiran portal; kelas itu dihantar untuk semakan.':'Halaman rasmi KPM. Kata laluan dan sesi kekal pada PC ini.')),
-      el('div',{className:'butang'},butang('Buka semula halaman',()=>arah('buka-moeis'),{ikon:'selaras',mati:g.enjin==='menyelaras'}),butang('Semak sesi',()=>arah('semak-sesi'),{mati:g.enjin==='menyelaras'}))),
+      el('div',{className:'butang'},!k.simulator&&k.idme.auto&&g.sesi!=='sedia'&&butang('Log masuk automatik',()=>arah('masuk-auto'),{kelas:'utama',ikon:'moeis',mati:g.enjin==='menyelaras'}),!k.simulator&&butang('Akaun idMe',()=>arah('akaun-idme')),butang('Buka semula halaman',()=>arah('buka-moeis'),{ikon:'selaras',mati:g.enjin==='menyelaras'}),butang('Semak sesi',()=>arah('semak-sesi'),{mati:g.enjin==='menyelaras'}))),
       el('div',{className:'bingkai',id:'bingkai'},'Halaman MOEIS dipaparkan di sini.')]
   },
   aktiviti(){
@@ -101,7 +101,8 @@ const LUKIS={
         baris('Tema','',pilih(t.tema,[['sistem','Ikut Windows'],['terang','Cerah'],['gelap','Gelap']],'tema','Tema')),
         baris('Semak portal setiap','',pilih(t.selangSaat,[[30,'30 saat'],[60,'1 minit'],[180,'3 minit'],[300,'5 minit']],'selangSaat','Semak portal setiap')),
         baris('Baca semula kelas selesai setiap','Untuk mengikut perubahan manual dalam MOEIS.',pilih(t.bacaSemulaMinit,[[15,'15 minit'],[30,'30 minit'],[60,'1 jam']],'bacaSemulaMinit','Baca semula kelas selesai setiap'))),
-      el('div',{className:'kad'},el('h2',{},'Kemas kini'),baris('Versi '+k.binaan.versi,k.binaan.ujian?'Binaan ujian tidak menerima kemas kini automatik.':'Kemas kini disahkan sebelum dipasang. Tetapan dikekalkan.',!k.binaan.ujian&&butang('Semak kemas kini',()=>arah('kemas-kini')))),
+      el('div',{className:'kad'},el('h2',{},'Kemas kini'),baris('Versi '+k.binaan.versi,k.binaan.ujian?'Binaan ujian tidak menerima kemas kini automatik.':'Kemas kini datang daripada portal SePadan dan disahkan sebelum dipasang. Tetapan dikekalkan.',!k.binaan.ujian&&butang('Semak kemas kini',()=>arah('kemas-kini'))),
+        !k.binaan.ujian&&baris('Kemas kini automatik','Dipasang apabila enjin tidak menyelaras dan tetingkap ini tidak digunakan.',el('input',{type:'checkbox',role:'switch',className:'suis',checked:t.kemasKiniAuto,'aria-label':'Kemas kini automatik',ubah(e){arah('tetapan',{kemasKiniAuto:e.target.checked})}}))),
       k.simulator&&el('div',{className:'kad'},el('h2',{},'Alat ujian'),
         s&&s.demo&&baris('Guru menghantar kehadiran','Kelas baharu atau pembetulan muncul dalam giliran.',butang('Hantar',()=>arah('alat',{nama:'guru'}))),
         s&&s.demo&&baris('Internet terputus','Enjin menunggu dan bersambung semula sendiri.',el('input',{type:'checkbox',role:'switch',className:'suis',checked:k.putus,'aria-label':'Internet terputus',ubah(e){arah('alat',{nama:'putus',hidup:e.target.checked})}})),

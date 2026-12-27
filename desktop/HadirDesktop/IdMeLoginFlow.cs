@@ -320,6 +320,17 @@ public static class IdMeLoginFlow
     }
 
     /// <summary>
+    /// Pengguna sudah log masuk sendiri dan berada di papan pemuka idMe: teruskan ke MOEIS sahaja.
+    /// Tiada kredensial dibaca atau ditaip. Benar hanya jika halaman kehadiran MOEIS terbukti.
+    /// </summary>
+    public static async Task<bool> HandoffSahajaAsync(IIdMeLoginDom dom, CancellationToken ct = default)
+    {
+        if (await HandoffMoeisAsync(dom, ct) != null) return false;
+        var sesi = await dom.SahkanSesiSelepasLogin();
+        return sesi.Status == "sesi-sah" && sesi.Hos == IdMeLoginSafety.HOS_MOEIS_SAH;
+    }
+
+    /// <summary>
     /// The "pilih aplikasi" step that was MISSING from this flow: open idMe's
     /// application list, pick the MOEIS entry with the PURE selector
     /// (<see cref="AplikasiIdMe.PilihPautanAplikasiMoeis"/>), and follow it so the

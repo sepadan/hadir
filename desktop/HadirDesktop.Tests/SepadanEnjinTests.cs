@@ -231,7 +231,7 @@ public class SepadanEnjinTests
     }
 
     [Fact]
-    public void BinaanIni_TidakMembukaPenghantaranSebenar() => Assert.False(BinaanSepadan.PenghantaranSebenar);
+    public void HanyaBinaanBiasa_MembukaPenghantaranSebenar() => Assert.Equal(!BinaanSepadan.Ujian, BinaanSepadan.PenghantaranSebenar);
 
     [Fact]
     public void Selepas_MenolakBarisLuarJulat_Berganda_DanBuangTandaKosong()

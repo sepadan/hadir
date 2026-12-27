@@ -12,15 +12,16 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- Versi binaan: SATU sumber kebenaran. VersiAplikasi.cs membacanya semula
          daripada assembly; jangan tulis nombor versi di tempat lain. -->
-    <Version>2.0.0</Version>
-    <!-- Ciri binaan SePadan (Sepadan/BinaanSepadan.cs). HADIRPenghantaranSebenar memerlukan kelulusan Owner. -->
+    <Version>2.1.0</Version>
+    <!-- Ciri binaan SePadan (Sepadan/BinaanSepadan.cs). Binaan biasa menghantar ke MOEIS sebenar (kelulusan Owner 27 Disember 2026, P65); binaan ujian tidak. -->
     <DefineConstants Condition="'$(HADIRUjian)'=='true'">$(DefineConstants);HADIR_UJIAN</DefineConstants>
     <DefineConstants Condition="'$(HADIRLocalTest)'=='true'">$(DefineConstants);HADIR_LOCAL_TEST</DefineConstants>
-    <DefineConstants Condition="'$(HADIRPenghantaranSebenar)'=='true'">$(DefineConstants);HADIR_PENGHANTARAN_SEBENAR</DefineConstants>
+    <DefineConstants Condition="'$(HADIRUjian)'!='true'">$(DefineConstants);HADIR_PENGHANTARAN_SEBENAR</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Antaramuka\*" LogicalName="ui/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\update.ps1;..\hentikan-hadir.ps1" LogicalName="skrip/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

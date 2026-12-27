@@ -8,8 +8,8 @@ namespace HadirDesktop.Sepadan;
 public static class BinaanSepadan
 {
     /// <summary>
-    /// Penghantaran ke MOEIS sebenar. MATI dalam semua binaan sehingga Owner meluluskannya (P37 D02/D04, P43).
-    /// Hanya binaan dengan /p:HADIRPenghantaranSebenar=true membukanya.
+    /// Penghantaran ke MOEIS sebenar (kelulusan Owner 27 Disember 2026, P65). Binaan ujian kekal pada simulator.
+    /// Penghantaran masih memerlukan Owner memilih mod Sebenar di portal dan kod API saluran Sebenar.
     /// </summary>
 #if HADIR_PENGHANTARAN_SEBENAR
     public const bool PenghantaranSebenar = true;

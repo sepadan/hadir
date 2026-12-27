@@ -23,6 +23,13 @@ public sealed record TetapanSepadan
     public bool EnjinHidup { get; init; }
     public int SelangSaat { get; init; } = 60;
     public int BacaSemulaMinit { get; init; } = 30;
+    public bool KemasKiniAuto { get; init; } = true;
+    /// <summary>Versi terakhir yang dipasang secara automatik.</summary>
+    public string KemasKiniDicuba { get; init; } = "";
+    /// <summary>Sekali sahaja: selepas kemas kini automatik, buka semula di sebelah jam jika tetingkap memang tertutup.</summary>
+    public bool MulaDulang { get; init; }
+    /// <summary>PC ini dipasang daripada portal SePadan; jangan kembali ke paparan 1.0.x.</summary>
+    public bool SepadanDipilih { get; init; }
 }
 
 /// <summary>

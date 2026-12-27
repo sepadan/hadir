@@ -67,7 +67,7 @@ public sealed class EnjinSepadan
             var perlu = kerja.Where(t => t.Status is "menunggu" or "sedang_dihantar" ||
                 (t.Status == "tersimpan" && !_disahkanDicuba.Contains(t.Id + "#" + t.Versi + "#" + t.Dikemaskini))).ToList();
             var ulang = kerja.Where(t => t.Status == "berjaya" && _masa.GetUtcNow() - _dibaca.GetValueOrDefault(t.Id + "#" + t.Versi) >= selangBaca).ToList();
-            if (perlu.Count + ulang.Count > 0 && !await _halaman.SesiSahAsync(ct)) hasil = HasilPusingan.SesiTamat;
+            if (perlu.Count + ulang.Count > 0 && !await _halaman.SesiSahAsync(ct) && !await _halaman.MasukAsync(ct)) hasil = HasilPusingan.SesiTamat;
             else
             {
                 foreach (var t in perlu.Concat(ulang))

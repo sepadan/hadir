@@ -55,9 +55,11 @@ internal static class Program
         // Pemasangan 1.0.x yang masih menggunakan sistem lama kekal pada paparan lama selepas kemas kini, sehingga pengguna
         // memilih SePadan (--sepadan) atau PC ini sudah disambungkan. Penghantaran sekolah tidak berhenti kerana kemas kini.
         var stor = new Sepadan.StorSepadan();
-        if (PilihSepadan(args, stor.AdaFailSambungan, PemilikTugasanStore.SistemLamaWujud()))
+        var tetapan = stor.BacaTetapan();
+        if (PilihSepadan(args, stor.AdaFailSambungan || tetapan.SepadanDipilih, PemilikTugasanStore.SistemLamaWujud()))
         {
-            var tetingkap = new Sepadan.TetingkapSepadan(stor, mulaTersembunyi: args.Contains("--dulang"));
+            if (!tetapan.SepadanDipilih || tetapan.MulaDulang) stor.SimpanTetapan(tetapan with { SepadanDipilih = true, MulaDulang = false });
+            var tetingkap = new Sepadan.TetingkapSepadan(stor, mulaTersembunyi: args.Contains("--dulang") || tetapan.MulaDulang);
             MulaPendengar(singleInstance, tetingkap, tetingkap.Tunjuk);
             tetingkap.FormClosed += (_, _) => Application.ExitThread();
             Application.Run(tetingkap);

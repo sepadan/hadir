@@ -30,6 +30,17 @@ New-Item -ItemType Directory -Force -Path $installDir | Out-Null
 #      disentuh oleh langkah ini.
 $null = Stop-HadirDesktop -ExePath $targetExe -HadMasaSaat 20
 
+# (a0a) Sandarkan exe versi lain supaya pemasangan lama boleh dipulihkan.
+if (Test-Path $targetExe) {
+    $versiLama = Get-VersiExe -ExePath $targetExe
+    if (-not $versiLama) { $versiLama = "tidak-diketahui" }
+    if (-not (Wait-ExeBolehTulis -ExePath $targetExe -HadMasaSaat 15)) { Write-Error "Exe masih terkunci: $targetExe"; exit 3 }
+    if ((Get-FileHash $src).Hash -ne (Get-FileHash $targetExe).Hash) {
+        Copy-Item -Path $targetExe -Destination "$targetExe.bak-$versiLama" -Force
+        Write-Host "Sandaran: $targetExe.bak-$versiLama"
+    }
+}
+
 # (a) Salin exe ke folder pemasangan (idempoten: -Force menulis semula).
 Copy-Item -Path $src -Destination $targetExe -Force
 Write-Host "Salin: $targetExe"
@@ -86,7 +97,8 @@ if ($sedia) {
 # (d) Lancarkan exe sekali (pelancaran kedua hanya memberi isyarat; aplikasi
 #     ialah satu-tika, jadi idempoten).
 Write-Host "Melancarkan HadirDesktop ..."
-Start-Process -FilePath $targetExe -WorkingDirectory $installDir
+# --sepadan: pakej ini untuk portal SePadan. Pilihan itu diingat, walaupun PC pernah menggunakan sistem lama.
+Start-Process -FilePath $targetExe -ArgumentList "--sepadan" -WorkingDirectory $installDir
 
 Write-Host "Pemasangan siap."
 exit 0

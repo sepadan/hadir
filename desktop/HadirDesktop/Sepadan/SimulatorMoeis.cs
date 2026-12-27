@@ -135,9 +135,11 @@ public sealed class PelayanBersimulator(IPelayanSepadan dalam, SimulatorMoeis si
 
 public static class SumberTerbenam
 {
-    public static byte[] Bait(string nama)
+    public static byte[] Bait(string nama) => Baca("ui/" + nama);
+    public static byte[] Skrip(string nama) => Baca("skrip/" + nama);
+    private static byte[] Baca(string nama)
     {
-        using var s = typeof(SumberTerbenam).Assembly.GetManifestResourceStream("ui/" + nama) ?? throw new FileNotFoundException(nama);
+        using var s = typeof(SumberTerbenam).Assembly.GetManifestResourceStream(nama) ?? throw new FileNotFoundException(nama);
         using var m = new MemoryStream();
         s.CopyTo(m);
         return m.ToArray();

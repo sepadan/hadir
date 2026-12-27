@@ -59,6 +59,8 @@ public interface IHalamanMoeis
     /// <summary>true bagi MOEIS simulator; false bagi MOEIS KPM.</summary>
     bool Simulator { get; }
     Task<bool> SesiSahAsync(CancellationToken ct);
+    /// <summary>Log masuk automatik jika pengguna menghidupkannya. Dipanggil hanya apabila ada kelas perlu diproses.</summary>
+    Task<bool> MasukAsync(CancellationToken ct) => Task.FromResult(false);
     /// <summary>Muat semula halaman, kemudian pilih tarikh dan kelas. Borang yang belum disimpan dibuang.</summary>
     /// <exception cref="RalatSesiTamat"/>
     Task<HasilBuka> BukaAsync(string kelas, string tarikhIso, CancellationToken ct);

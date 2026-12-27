@@ -7,20 +7,25 @@ namespace HadirDesktop.Sepadan;
 
 /// <summary>
 /// Alamat enjin SePadan yang dipercayai. Dibenam dalam binaan; pengguna tidak menaip URL dan kod dengan alamat lain ditolak.
-/// Origin production hanya ditambah selepas kelulusan Owner.
 /// </summary>
 public static class SasaranSepadan
 {
     public const string LaluanEnjin = "/api/v1/hadir-enjin";
     public const string Setempat = "https://localhost:8787";
 
+    public const string Production = "https://sepadan.cc";
+
     public static readonly string[] Origin =
     {
+        Production,
         "https://sepadan-staging.sekolah-3458-cm1.workers.dev",
 #if HADIR_LOCAL_TEST
         Setempat,
 #endif
     };
+
+    /// <summary>Portal yang mengumumkan kemas kini kepada PC ini: portal tersambung, atau production jika belum tersambung.</summary>
+    public static string Portal(string? endpoint) => Origin.FirstOrDefault(o => endpoint == o + LaluanEnjin) ?? Production;
 
     public static bool Sah(string? endpoint) => Origin.Any(o => string.Equals(endpoint, o + LaluanEnjin, StringComparison.Ordinal));
 }

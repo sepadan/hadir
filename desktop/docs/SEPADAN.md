@@ -1,8 +1,8 @@
-# HADIR Desktop 2.0 · SePadan
+# HADIR Desktop 2.1 · SePadan
 
 Portal SePadan ↔ API ↔ HADIR Desktop ↔ enjin MOEIS ↔ MOEIS KPM. Tiada Apps Script dalam laluan ini. Kontrak: `docs/2A5-DESKTOP-SEPADAN.md` (3b dan 3c) dalam `sepadan/platform`.
 
-**Penghantaran ke MOEIS sebenar dimatikan semasa binaan.** Hanya `/p:HADIRPenghantaranSebenar=true` membukanya, dan itu memerlukan kelulusan Owner. Tiada tetapan, fail atau arahan portal yang boleh menghidupkannya.
+**Penghantaran ke MOEIS sebenar (P65, kelulusan Owner 27 Disember 2026).** Binaan biasa boleh menghantar, tetapi hanya selepas Owner memilih mod Sebenar di portal, menjana kod API saluran Sebenar, dan pengguna menekan Mula. Binaan ujian (`HADIRUjian`) kekal pada simulator.
 
 ## Fail (`HadirDesktop/`)
 
@@ -15,6 +15,8 @@ Portal SePadan ↔ API ↔ HADIR Desktop ↔ enjin MOEIS ↔ MOEIS KPM. Tiada Ap
 | `Sepadan/EnjinSepadan.cs` | Satu pusingan: tuntut, baca, semak tiga kali, simpan, sahkan, lapor |
 | `Sepadan/PengawalEnjin.cs` | Mula, jeda, selaras sekarang, undur, sambung semula |
 | `Sepadan/HalamanMoeis*.cs` | Sempadan halaman dan pelaksanaan WebView2 (selektor daripada enjin 1.0.25) |
+| `Sepadan/LogMasukMoeis.cs` | Log masuk idMe automatik: aliran, akaun DPAPI dan suis 1.0.25 |
+| `Sepadan/KemasKiniSepadan.cs` | Kemas kini daripada portal, pengesahan 1.0.25 |
 | `Sepadan/SimulatorMoeis.cs`, `PortalDemo.cs`, `DataRekaan.cs` | MOEIS dan portal rekaan dalam aplikasi |
 | `Sepadan/TetingkapSepadan.cs`, `Antaramuka/` | Tetingkap, dulang dan paparan |
 
@@ -26,11 +28,24 @@ Portal SePadan ↔ API ↔ HADIR Desktop ↔ enjin MOEIS ↔ MOEIS KPM. Tiada Ap
 - Saluran `ujian` hanya ke simulator. Saluran `sebenar` hanya ke MOEIS KPM dalam binaan yang diluluskan.
 - Aktiviti tidak mengandungi nama murid, token atau mesej ralat mentah.
 
+## Log masuk idMe
+
+- Dicuba hanya apabila ada kelas menunggu, sesi tamat, **Akaun idMe** diisi dan log masuk automatik dihidupkan. Akaun yang disimpan oleh 1.0.25 terus digunakan.
+- Berhenti pada OTP, CAPTCHA atau frasa keselamatan yang tidak padan, dan selepas dua penolakan kata laluan.
+- Selepas log masuk sendiri, aplikasi membuka MOEIS daripada papan pemuka idMe.
+
+## Kemas kini daripada portal
+
+- `<portal>/hadir-desktop/latest.json` disemak setiap enam jam. Portal ialah portal tersambung, atau `https://sepadan.cc`. Fail dimuat turun daripada keluaran GitHub dan disahkan dengan saiz dan SHA256.
+- Dipasang apabila enjin tidak menyelaras dan tetingkap tidak digunakan. Setiap versi dicuba secara automatik sekali. Jika exe baharu tidak dapat dijalankan, `update.ps1` memulihkan versi lama.
+- Keluaran baharu: `publish.ps1`, `installer/bina-pemasang.ps1`, terbitkan keluaran `desktop-v<versi>` dengan `--latest=false`, kemudian kemas kini `src/hadirDesktop.ts` dalam `sepadan/platform` dan terbitkan portal.
+- `kemas-kini/latest.json` ialah saluran 1.0.x. Jangan ubah tanpa arahan Owner: ia mengemas kini PC sistem lama.
+
 ## Pemasangan lama
 
 - Data SePadan berada dalam `%LOCALAPPDATA%\HadirDesktop\sepadan`. Fail 1.0.x tidak dibaca, diubah atau dipadam.
 - PC yang mempunyai sistem lama kekal pada paparan lama selepas kemas kini. SePadan dibuka dengan `--sepadan`, atau secara lalai selepas PC disambungkan. Pemasangan baharu terus membuka SePadan.
-- `latest.json` tidak diubah. Tiada kemas kini diedarkan.
+- Pemasangan melalui zip portal membuka SePadan dan mengingat pilihan itu.
 
 ## Binaan ujian
 
@@ -40,7 +55,7 @@ Portal SePadan ↔ API ↔ HADIR Desktop ↔ enjin MOEIS ↔ MOEIS KPM. Tiada Ap
 
 `dotnet test desktop/HadirDesktop.sln`. Tetapkan `HADIR_PLATFORM` kepada folder repo `sepadan/platform` untuk menjalankan ujian terhadap Worker portal sebenar (D1 dalam memori); tanpanya dua ujian itu dilangkau. `HADIR_TANGKAP=<folder>` menyimpan tangkap layar.
 
-Belum diuji: MOEIS KPM sebenar, portal staging sebenar, Windows 10, dan simpanan serentak daripada komputer lain.
+Belum diuji: MOEIS KPM sebenar melalui enjin kontrak 2, portal yang diterbitkan, Windows 10, dan simpanan serentak daripada komputer lain.
 
 ## Paparan
 

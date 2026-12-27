@@ -279,9 +279,9 @@ public static class SumberKemasKini
     public const string AlamatManifest = "https://sepadan.github.io/hadir/desktop/kemas-kini/latest.json";
 
     /// <summary>Baca teks manifest; null apabila rangkaian/gelung gagal (tiada pengecualian keluar).</summary>
-    public static async Task<string?> BacaManifestAsync(HttpClient http, CancellationToken ct = default)
+    public static async Task<string?> BacaManifestAsync(HttpClient http, CancellationToken ct = default, string alamat = AlamatManifest)
     {
-        using var respons = await http.GetAsync(AlamatManifest, ct).ConfigureAwait(false);
+        using var respons = await http.GetAsync(alamat, ct).ConfigureAwait(false);
         if (!respons.IsSuccessStatusCode) return null;
         return await respons.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
     }

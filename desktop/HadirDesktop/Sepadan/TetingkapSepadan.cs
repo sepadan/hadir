@@ -30,6 +30,16 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
     private readonly NotifyIcon _dulang;
     private readonly ToolStripMenuItem _menuEnjin = new("Mula");
     private readonly bool _mulaTersembunyi;
+    private static readonly string FolderPasang = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), BinaanSepadan.NamaFolder);
+    private readonly DpapiKredensialIdMeStore _akaun = new();
+    private readonly JsonIdMeLoginSettingsStore _tetapanIdMe = new();
+    private readonly LogMasukMoeis _masuk;
+    private readonly HttpClient _httpKemas = new() { Timeout = TimeSpan.FromMinutes(10) };
+    private readonly KemasKiniSepadan _kemas;
+    private readonly System.Windows.Forms.Timer _pemasaKemas = new() { Interval = 60_000 };
+    private DateTime _semakKemas = DateTime.UtcNow;
+    private (TawaranKemasKini T, string Fail)? _kemasSedia;
+    private bool _kemasSibuk;
     private SimulatorMoeis? _sim;
     private PortalDemo? _demo;
     private bool _tutupSebenar, _uiSedia, _beritahuDulang;
@@ -44,7 +54,12 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
         _stor = stor ?? new StorSepadan();
         _mulaTersembunyi = mulaTersembunyi;
         _autostart = new AutostartManager(new RegistryRunKey(), "\"" + Environment.ProcessPath + "\" --dulang", BinaanSepadan.NamaFolder);
-        _enjin = new PengawalEnjin(_stor, BuatPortal, s => new HalamanMoeisWebView2(() => _moeis.CoreWebView2, this, s.Saluran == "ujian"));
+        _enjin = new PengawalEnjin(_stor, BuatPortal, s => new HalamanMoeisWebView2(() => _moeis.CoreWebView2, this, s.Saluran == "ujian", MasukAutoAsync));
+        _masuk = new LogMasukMoeis(_akaun, _tetapanIdMe, new PenolakanKredensialStateStore(), new WebView2IdMeLoginDom(() => _moeis.CoreWebView2), this, (j, t) => _enjin.Catat(j, "", t));
+        _kemas = new KemasKiniSepadan(_httpKemas, _stor, FolderPasang, VersiAplikasi.Versi);
+        _pemasaKemas.Tick += async (_, _) => await KemasAutoAsync();
+        // Hanya pemasangan sebenar mengemas kini dirinya; ujian menggunakan folder sementara.
+        _pemasaKemas.Enabled = !BinaanSepadan.Ujian && _stor.Folder == BinaanSepadan.FolderData();
 
         Text = BinaanSepadan.NamaPaparan;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -122,11 +137,17 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
         var m = _moeis.CoreWebView2;
         (m.Settings.IsWebMessageEnabled, m.Settings.IsPasswordAutosaveEnabled, m.Settings.IsGeneralAutofillEnabled, m.Settings.AreDevToolsEnabled) = (false, false, false, false);
         var pagar = new NavigationGuard([IdMeLoginEndpoints.IdMeOrigin, IdMeLoginEndpoints.MoeisOrigin, SimulatorMoeis.Asal]);
-        m.NavigationStarting += (_, e) => e.Cancel = !AlamatMoeisDibenarkan(pagar, e.Uri);
+        m.NavigationStarting += (_, e) =>
+        {
+            e.Cancel = !AlamatMoeisDibenarkan(pagar, e.Uri);
+            // SSO MOEIS membalas 302 ke http://moeispel (disekat). Kuki sesi sudah ditetapkan oleh respons HTTPS, jadi terus ke halaman kehadiran.
+            if (e.Cancel && !_masuk.Berjalan && Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) && u.Host == IdMeLoginSafety.HOS_MOEIS_SAH)
+                BeginInvoke(() => m.Navigate(IdMeLoginEndpoints.KehadiranUrl));
+        };
         m.NewWindowRequested += (_, e) => { e.Handled = true; if (AlamatMoeisDibenarkan(pagar, e.Uri)) m.Navigate(e.Uri); };
         m.LaunchingExternalUriScheme += (_, e) => e.Cancel = true;
         m.DownloadStarting += (_, e) => e.Cancel = true;
-        m.NavigationCompleted += async (_, _) => { if (_enjin.Gambaran.Enjin != KeadaanEnjin.Menyelaras && HosKehadiran(m.Source)) await _enjin.SemakSesiAsync(); };
+        m.NavigationCompleted += async (_, _) => await SelepasNavigasiAsync();
         m.ProcessFailed += (_, e) => { if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) m.Reload(); };
 
         await SambungAsync(_stor.BacaSambungan());
@@ -137,6 +158,7 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
     internal static bool AlamatMoeisDibenarkan(NavigationGuard pagar, string uri) =>
         uri == "about:blank" || (Uri.TryCreate(uri, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && !u.IsLoopback && pagar.IsAllowed(u));
 
+    private static bool HosIdMe(string alamat) => alamat.StartsWith(IdMeLoginEndpoints.IdMeOrigin + "/", StringComparison.Ordinal);
     private static bool HosKehadiran(string alamat) => alamat.StartsWith(IdMeLoginEndpoints.MoeisOrigin + "/", StringComparison.Ordinal) || alamat.StartsWith(SimulatorMoeis.Asal + "/", StringComparison.Ordinal);
 
     private void LayanUi(object? s, CoreWebView2WebResourceRequestedEventArgs e)
@@ -169,7 +191,7 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
 
     // ---------- arahan daripada paparan ----------
 
-    private sealed record Arahan(string? Nama, string? Kod, string? Tema, int? SelangSaat, int? BacaSemulaMinit, bool? Autostart, bool? Hidup, double? X, double? Y, double? W, double? H, double? Skala)
+    private sealed record Arahan(string? Nama, string? Kod, string? Tema, int? SelangSaat, int? BacaSemulaMinit, bool? Autostart, bool? KemasKiniAuto, bool? Hidup, double? X, double? Y, double? W, double? H, double? Skala)
     { [JsonPropertyName("arahan")] public string Jenis { get; init; } = ""; }
 
     private async Task ArahanAsync(string json)
@@ -187,6 +209,8 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
                 case "jeda": _enjin.Jeda(); break;
                 case "selaras": _enjin.SelarasSekarang(); break;
                 case "buka-moeis": if (_enjin.Gambaran.Enjin != KeadaanEnjin.Menyelaras) BukaMoeis(); break;
+                case "akaun-idme" when !BinaanSepadan.Ujian: BukaAkaunIdMe(); break;
+                case "masuk-auto": _masuk.Benarkan(); _masuk.Pengurus.CubaLagi(); if (await MasukAutoAsync()) await _enjin.SemakSesiAsync(); break;
                 case "semak-sesi": await _enjin.SemakSesiAsync(); break;
                 case "tetapan": SimpanTetapan(a); break;
                 case "susun": Susun(a); break;
@@ -224,7 +248,7 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
     {
         if (a.Autostart is bool m) { if (m) _autostart.Daftar(); else _autostart.Buang(); }
         var t = _stor.BacaTetapan();
-        _stor.SimpanTetapan(t with { Tema = a.Tema is "terang" or "gelap" or "sistem" ? a.Tema : t.Tema, SelangSaat = a.SelangSaat ?? t.SelangSaat, BacaSemulaMinit = a.BacaSemulaMinit ?? t.BacaSemulaMinit });
+        _stor.SimpanTetapan(t with { Tema = a.Tema is "terang" or "gelap" or "sistem" ? a.Tema : t.Tema, SelangSaat = a.SelangSaat ?? t.SelangSaat, BacaSemulaMinit = a.BacaSemulaMinit ?? t.BacaSemulaMinit, KemasKiniAuto = a.KemasKiniAuto ?? t.KemasKiniAuto });
         Tema();
         HantarKeadaan();
     }
@@ -248,27 +272,82 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
         if (a.Nama == "asal") { _demo.Kosongkan(); var sesi = _sim!.Sesi; _sim.Kosongkan(); _sim.Sesi = sesi; _enjin.Segarkan(); }
     }
 
+    // ---------- log masuk idMe ----------
+
+    /// <summary>Dipanggil oleh enjin apabila ada kelas menunggu dan sesi tamat. Tidak mengganggu pengguna yang sedang menaip di idMe.</summary>
+    private Task<bool> MasukAutoAsync() =>
+        JalankanAsync(async () => !(_moeis.Left >= 0 && _moeis.ContainsFocus && HosIdMe(_moeis.CoreWebView2.Source)) && await _masuk.CubaAsync());
+
+    private async Task SelepasNavigasiAsync()
+    {
+        var m = _moeis.CoreWebView2;
+        if (_masuk.Berjalan || _enjin.Gambaran.Enjin == KeadaanEnjin.Menyelaras) return;
+        if (HosKehadiran(m.Source)) { await _enjin.SemakSesiAsync(); if (_enjin.Gambaran.Sesi == KeadaanSesi.Sedia) _masuk.Benarkan(); }
+        // Pengguna baru selesai log masuk sendiri dan tiba di papan pemuka idMe: buka MOEIS untuknya, sekali bagi setiap ketibaan.
+        else if (HosIdMe(m.Source) && new Uri(m.Source).AbsolutePath.TrimEnd('/') == "/home" && await _masuk.TeruskanAsync())
+        { _masuk.Benarkan(); await _enjin.SemakSesiAsync(); }
+    }
+
+    private void BukaAkaunIdMe()
+    {
+        using var d = new IdMeSettingsDialog(_akaun, _tetapanIdMe, _masuk.Pengurus);
+        d.ShowDialog(this);
+        _masuk.Benarkan();
+        _enjin.Segarkan();
+        HantarKeadaan();
+    }
+
+    // ---------- kemas kini ----------
+
+    private void Beritahu(string t) => Kirim(new { jenis = "maklum", teks = t });
+
     private async Task KemasKiniAsync()
     {
-        void Beritahu(string t) => Kirim(new { jenis = "maklum", teks = t });
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-            if (ManifestKemasKini.Baca(await SumberKemasKini.BacaManifestAsync(http), VersiAplikasi.Versi, out var sebab) is not { } t)
-            { Beritahu(sebab == "sudah versi terkini" ? "Versi " + VersiAplikasi.Versi + " ialah versi terkini." : "Tiada kemas kini ditawarkan (" + sebab + ")."); return; }
+            var (t, sebab) = await _kemas.SemakAsync(_enjin.Sambungan?.Endpoint);
+            if (t is null) { Beritahu(sebab == "sudah versi terkini" ? "Versi " + VersiAplikasi.Versi + " ialah versi terkini." : "Tiada kemas kini ditawarkan (" + sebab + ")."); return; }
             if (MessageBox.Show(this, "Kemas kini " + t.Versi + " tersedia. Muat turun dan pasang sekarang? Aplikasi dibuka semula selepas selesai. Tetapan dikekalkan.", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), BinaanSepadan.NamaFolder);
             Beritahu("Memuat turun kemas kini " + t.Versi + ".");
-            var fail = await new MuatTurunKemasKini().MuatTurunAsync(t, Path.Combine(folder, "kemas-kini"));
-            // update.ps1 membuka semula aplikasi hanya jika ia masih berjalan: hentikan enjin, kemudian biar skrip menutup tetingkap ini.
-            await _enjin.TutupAsync();
-            _tutupSebenar = true;
-            if (PemasangKemasKini.Jalankan(folder, fail)) return;
-            _tutupSebenar = false;
-            await SambungAsync(_stor.BacaSambungan());
-            Beritahu("Pemasangan tidak dapat dimulakan. Tiada fail diubah.");
+            await PasangKemasAsync(t, await _kemas.SediakanAsync(t));
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException) { Beritahu("Kemas kini tidak dapat dibaca atau disahkan. Tiada fail diubah."); }
+    }
+
+    /// <summary>Setiap minit. Portal disemak setiap enam jam; pemasangan menunggu enjin tidak menyelaras dan tetingkap tidak digunakan.</summary>
+    private async Task KemasAutoAsync()
+    {
+        if (_kemasSibuk) return;
+        _kemasSibuk = true;
+        try
+        {
+            if (_kemasSedia is null && DateTime.UtcNow >= _semakKemas)
+            {
+                _semakKemas = DateTime.UtcNow.AddHours(6);
+                var (t, _) = await _kemas.SemakAsync(_enjin.Sambungan?.Endpoint);
+                if (t is not null && _kemas.BolehAutomatik(t)) _kemasSedia = (t, await _kemas.SediakanAsync(t));
+            }
+            if (_kemasSedia is { } k && _enjin.Gambaran.Enjin != KeadaanEnjin.Menyelaras && ActiveForm is null && _kemas.BolehAutomatik(k.T))
+            { _kemasSedia = null; await PasangKemasAsync(k.T, k.Fail); }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException) { /* dicuba semula pada semakan berikutnya */ }
+        finally { _kemasSibuk = false; }
+    }
+
+    private async Task PasangKemasAsync(TawaranKemasKini t, string fail)
+    {
+        _enjin.Catat("info", "", "Memasang kemas kini " + t.Versi + ".");
+        _kemas.SediakanSkrip();
+        _kemas.Tanda(t, !Visible);
+        // update.ps1 membuka semula aplikasi hanya jika ia masih berjalan: hentikan enjin, kemudian biar skrip menutup tetingkap ini.
+        await _enjin.TutupAsync();
+        _tutupSebenar = true;
+        if (PemasangKemasKini.Jalankan(FolderPasang, fail)) return;
+        _tutupSebenar = false;
+        _stor.SimpanTetapan(_stor.BacaTetapan() with { MulaDulang = false });
+        await SambungAsync(_stor.BacaSambungan());
+        _enjin.Catat("gagal", "", "Kemas kini " + t.Versi + " tidak dapat dipasang. Muat turun pemasang daripada portal.");
+        Beritahu("Pemasangan tidak dapat dimulakan. Tiada fail diubah.");
     }
 
     // ---------- keadaan kepada paparan ----------
@@ -287,9 +366,10 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
         {
             jenis = "keadaan", g,
             sambungan = s is null ? null : new { s.Sekolah, s.Peranti, s.Saluran, s.Demo },
-            tetapan = new { t.Tema, t.SelangSaat, t.BacaSemulaMinit, autostart = _autostart.Ada() },
+            tetapan = new { t.Tema, t.SelangSaat, t.BacaSemulaMinit, t.KemasKiniAuto, autostart = _autostart.Ada() },
             aktiviti = _enjin.Aktiviti,
             binaan = new { versi = VersiAplikasi.Versi, ujian = BinaanSepadan.Ujian, sebenar = BinaanSepadan.PenghantaranSebenar },
+            idme = new { ada = _akaun.Ada(), auto = _masuk.Automatik },
             simulator = s?.Saluran == "ujian", putus = _demo?.Terputus == true,
         });
     }
@@ -359,6 +439,8 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
             _dulang.Dispose();
             _enjin.Dispose();
             _http.Dispose();
+            _httpKemas.Dispose();
+            _pemasaKemas.Dispose();
         }
         base.Dispose(disposing);
     }

@@ -87,7 +87,14 @@ Write-Host "Sah: SHA256 sepadan ($hashSumber)."
 
 # (g) Versi SELEPAS + laporan sebelum -> selepas.
 $versiSelepas = Get-VersiExe -ExePath $targetExe
-if (-not $versiSelepas) { $versiSelepas = "tidak-diketahui" }
+if (-not $versiSelepas) {
+    # Exe baharu tidak dapat dijalankan pada PC ini: kembali kepada versi yang diketahui berfungsi.
+    $null = Wait-ExeBolehTulis -ExePath $targetExe -HadMasaSaat 15
+    Copy-Item -Path $backupExe -Destination $targetExe -Force
+    if ($sedangBerjalan) { Start-Process -FilePath $targetExe -WorkingDirectory $installDir }
+    Write-Error "Exe baharu tidak dapat dijalankan. Versi $versiSebelum dipulihkan. Tiada fail data disentuh."
+    exit 4
+}
 
 Write-Host ""
 Write-Host "Versi: $versiSebelum -> $versiSelepas"

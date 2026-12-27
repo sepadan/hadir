@@ -24,8 +24,11 @@ public sealed class HalamanMoeisWebView2 : IHalamanMoeis
     private readonly string _url;
     public bool Simulator { get; }
 
-    public HalamanMoeisWebView2(Func<CoreWebView2?> wv, IMarshalUi ui, bool simulator)
+    private readonly Func<Task<bool>>? _masuk;
+
+    public HalamanMoeisWebView2(Func<CoreWebView2?> wv, IMarshalUi ui, bool simulator, Func<Task<bool>>? masuk = null)
     {
+        _masuk = simulator ? null : masuk;
         (_wv, _ui, Simulator) = (wv, ui, simulator);
         _m = simulator ? MasaHalaman.Simulator : MasaHalaman.Kpm;
         _url = simulator ? SimulatorMoeis.Url : IdMeLoginEndpoints.KehadiranUrl;
@@ -122,6 +125,8 @@ public sealed class HalamanMoeisWebView2 : IHalamanMoeis
         return HosKehadiran(await Alamat()) && await Benar(AdaTab);
     }
 
+    public async Task<bool> MasukAsync(CancellationToken ct) => _masuk is not null && await _masuk() && await SesiSahAsync(ct);
+
     private static string AdaTab => "!!document.querySelector(" + Lit(SkripMoeis.SelektorTabHarian) + ")";
 
     private async Task<HasilMuat> Navigasi()
@@ -200,6 +205,8 @@ public sealed class HalamanMoeisWebView2 : IHalamanMoeis
     public async Task<HasilSimpan> SimpanAsync(KeadaanHalaman jangkaan, CancellationToken ct)
     {
         if (!await Benar(SkripMoeis.TekanKemaskini()) || !await Tunggu(() => Benar(SkripMoeis.DialogSimpanKelihatan()), ct)) return HasilSimpan.TidakDitekan;
+        // Dialog MOEIS dianimasikan: beri masa ia sedia. Halaman tetap disemak semula dalam skrip yang sama dengan klik.
+        await Task.Delay(_m.AjaxMs, CancellationToken.None);
         var h = await Skrip(SkripSemakSimpan(jangkaan));
         if (h == "\"berubah\"") return HasilSimpan.Berubah;
         if (h == "\"tiada\"") return HasilSimpan.TidakDitekan;
