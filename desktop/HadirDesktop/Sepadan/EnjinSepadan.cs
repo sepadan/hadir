@@ -1,6 +1,6 @@
 namespace HadirDesktop.Sepadan;
 
-public enum HasilPusingan { Siap, DimatikanPortal, SaluranDisekat, SesiTamat, Dijeda }
+public enum HasilPusingan { Siap, DimatikanPortal, SaluranDisekat, SesiTamat, Dijeda, MoeisTiada }
 
 /// <param name="SesiSah">Bukti sesi MOEIS daripada pusingan ini: true atau false hanya jika halaman disemak; null jika tidak.</param>
 public sealed record Ringkasan(HasilPusingan Hasil, StatusPeranti Status, IReadOnlyList<Tugasan> Senarai, bool? SesiSah = null);
@@ -70,7 +70,12 @@ public sealed class EnjinSepadan
                 (t.Status == "tersimpan" && !_disahkanDicuba.Contains(t.Id + "#" + t.Versi + "#" + t.Dikemaskini))).ToList();
             var ulang = kerja.Where(t => t.Status == "berjaya" && _masa.GetUtcNow() - _dibaca.GetValueOrDefault(t.Id + "#" + t.Versi) >= selangBaca).ToList();
             // Tiada kerja: sesi tetap disemak supaya paparan tidak mendakwa sesi yang sudah tamat. Tiada log masuk automatik.
-            if (perlu.Count + ulang.Count > 0 && !await _halaman.SesiSahAsync(ct) && !await _halaman.MasukAsync(ct)) hasil = HasilPusingan.SesiTamat;
+            if (perlu.Count + ulang.Count > 0 && !await _halaman.SesiSahAsync(ct) && !await _halaman.MasukAsync(ct))
+            {
+                // Log masuk diperlukan, atau MOEIS sendiri tidak memberi halaman kehadiran (ralat pelayan, talian).
+                sesi = await SesiAsync(ct);
+                hasil = sesi == false ? HasilPusingan.SesiTamat : HasilPusingan.MoeisTiada;
+            }
             else
             {
                 foreach (var t in perlu.Concat(ulang))
@@ -83,7 +88,7 @@ public sealed class EnjinSepadan
                     else if (await HantarAsync(t, ct)) await SusulAsync(t.Id, status.HariIni, ct);
                 }
             }
-            if (hasil != HasilPusingan.SesiTamat) sesi = await SesiAsync(ct);
+            if (hasil is not (HasilPusingan.SesiTamat or HasilPusingan.MoeisTiada)) sesi = await SesiAsync(ct);
         }
         catch (RalatSesiTamat) { hasil = HasilPusingan.SesiTamat; }
         finally { _kelasSemasa(null); }

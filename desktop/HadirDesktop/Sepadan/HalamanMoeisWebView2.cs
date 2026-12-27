@@ -25,6 +25,7 @@ public sealed class HalamanMoeisWebView2 : IHalamanMoeis
     public bool Simulator { get; }
 
     private readonly Func<Task<bool>>? _masuk;
+    private int _semakan;
 
     public HalamanMoeisWebView2(Func<CoreWebView2?> wv, IMarshalUi ui, bool simulator, Func<Task<bool>>? masuk = null)
     {
@@ -128,26 +129,31 @@ public sealed class HalamanMoeisWebView2 : IHalamanMoeis
     /// <summary>
     /// Halaman yang sudah lama terbuka kekal kelihatan sah walaupun pelayan telah menamatkan sesi. Selepas <paramref name="usia"/>, alamat yang
     /// sama diminta di latar dengan kuki halaman itu; borang yang sedang dibuka pengguna tidak disentuh.
+    /// Setiap permintaan membatalkan bukti lama dahulu (__hadirSah=0, yang turut mengatasi masa halaman dimuat), jadi hanya jawapan sah yang
+    /// baharu memulihkannya. Jawapan lewat daripada permintaan terdahulu diabaikan.
     /// </summary>
     public async Task<bool?> BuktiSesiAsync(TimeSpan usia, CancellationToken ct)
     {
         var u = await Alamat();
         if (!Simulator && u?.Host == new Uri(IdMeLoginEndpoints.IdMeOrigin).Host) return false;
         if (!HosKehadiran(u) || await Teks("document.readyState") != "complete") return null;
-        if (!await Benar(AdaTab)) return false;
-        if (await Benar("Date.now()-Math.max(performance.timeOrigin,window.__hadirSah||0)<=" + (long)usia.TotalMilliseconds)) return true;
+        // Halaman ralat MOEIS (Error 500 dilihat dengan kod HTTP 200) bukan bukti sesi tamat; hanya halaman log masuk ialah bukti.
+        if (!await Benar(AdaTab)) return await Benar("!!document.querySelector('input[type=password],button#masuk')") ? false : null;
+        if (await Benar("Date.now()-(window.__hadirSah===undefined?performance.timeOrigin:window.__hadirSah)<=" + (long)usia.TotalMilliseconds)) return true;
+        var n = ++_semakan;
         await Skrip("""
-            (function(){window.__hadirSesi='';var c=new AbortController();setTimeout(function(){c.abort();},10000);
+            (function(){window.__hadirSah=0;window.__hadirN=__N__;window.__hadirSesi='';var c=new AbortController();setTimeout(function(){c.abort();},10000);
             fetch(location.href,{credentials:'include',redirect:'manual',cache:'no-store',signal:c.signal}).then(function(r){
               if(r.type==='opaqueredirect'||r.status===401||r.status===403)return 'tamat';
               if(!r.ok)return 'tidak-pasti';
               return r.text().then(function(t){var d=new DOMParser().parseFromString(t,'text/html');
-                if(d.querySelector(__TAB__)){window.__hadirSah=Date.now();return 'sah';}
+                if(d.querySelector(__TAB__))return 'sah';
                 return d.querySelector('input[type=password],button#masuk')?'tamat':'tidak-pasti';});
-            }).catch(function(){return 'tidak-pasti';}).then(function(k){window.__hadirSesi=k;});})()
-            """.Replace("__TAB__", Lit(SkripMoeis.SelektorTabHarian)));
+            }).catch(function(){return 'tidak-pasti';}).then(function(k){
+              if(window.__hadirN!==__N__)return;if(k==='sah')window.__hadirSah=Date.now();window.__hadirSesi=k;});})()
+            """.Replace("__TAB__", Lit(SkripMoeis.SelektorTabHarian)).Replace("__N__", n.ToString()));
         string? k = null;
-        await Tunggu(async () => (k = await Teks("window.__hadirSesi")) is not "", ct);
+        await Tunggu(async () => (k = await Teks("window.__hadirN===" + n + "?window.__hadirSesi:'tidak-pasti'")) is not "", ct);
         return k switch { "sah" => true, "tamat" => false, _ => null };
     }
 
@@ -172,7 +178,8 @@ public sealed class HalamanMoeisWebView2 : IHalamanMoeis
         if (KelasTahunMoeis.Terbitkan(kelas) is not { Ok: true } sasaran) return HasilBuka.KelasTiada;
         if (PenghantaranMoeisFlow.FormatTarikhPaparan(tarikhIso) is not { } tarikh) return HasilBuka.TidakSedia;
         if (await Navigasi() != HasilMuat.Selesai) return HasilBuka.TidakSedia;
-        if (!HosKehadiran(await Alamat()) || !await Benar(AdaTab)) throw new RalatSesiTamat();
+        if (!HosKehadiran(await Alamat()) || !await Benar(AdaTab))
+            return await BuktiSesiAsync(TimeSpan.Zero, ct) == false ? throw new RalatSesiTamat() : HasilBuka.TidakSedia;
         if (!await Benar(SkripMoeis.KlikTabHarian()) || !await Tunggu(() => Benar(SkripMoeis.KemaskiniKelihatan()), ct)) return HasilBuka.TidakSedia;
         if (await Teks(SkripMoeis.BacaTarikh()) != tarikh)
         {

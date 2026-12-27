@@ -1,6 +1,13 @@
 # HADIR Desktop — Progress (iteration 2 / Phase 1 hardening)
 
-## 2.1.1 (keluaran draf, menggantikan 2.1.0) — 28 Disember 2026
+## 2.1.2 (keluaran draf, menggantikan 2.1.1) — 28 Disember 2026
+
+- Baki P2 Codex: semakan sesi yang tamat atau tidak pasti membatalkan bukti lama, termasuk masa halaman dimuat. Semakan manual yang gagal tidak memulihkan "Sesi sedia".
+- Ujian baca sahaja pada MOEIS sebenar: log masuk idMe dan SSO ke dashboard MOEIS berjaya, tetapi halaman kehadiran membalas Error 500 dengan kod HTTP 200. Tiada kelas dibaca dan tiada data dihantar.
+- Pembetulan daripada ujian itu: ralat pelayan MOEIS tidak lagi dilabel sesi tamat.
+- `dotnet test`: 1284 lulus, dua larian berturut-turut.
+
+## 2.1.1 (draf, digantikan) — 28 Disember 2026
 
 - Tiga dapatan Codex pada 2.1.0 dibetulkan: sasaran kelas dan tarikh pada bacaan sebenar, data sebenar dalam simulator, dan sesi tamat yang dipaparkan sebagai sedia.
 - Bacaan ulangan yang kehilangan TELAH DISAHKAN kini menjadi semakan pengurus (pembetulan di portal).

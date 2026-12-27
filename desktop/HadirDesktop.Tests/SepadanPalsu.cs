@@ -10,6 +10,8 @@ internal sealed class HalamanPalsu : IHalamanMoeis
     public readonly Dictionary<string, Helaian> Kelas = new();
     public bool Simulator { get; set; } = true;
     public bool Sesi = true, SesiRalat;
+    /// <summary>MOEIS membalas halaman ralat: bukan halaman kehadiran dan bukan log masuk.</summary>
+    public bool PelayanRosak;
     public HasilSimpan? PaksaHasil;      // hasil dilaporkan selepas simpanan benar-benar berlaku
     public Action? SebelumSimpan, SelepasSimpan, SebelumBaca;
     public Func<bool>? BukaGagal;
@@ -30,8 +32,8 @@ internal sealed class HalamanPalsu : IHalamanMoeis
     }
     /// <summary>Jawapan pelayan apabila halaman yang terbuka sudah lama; null = sama seperti Sesi.</summary>
     public bool? SesiPelayan;
-    public Task<bool?> BuktiSesiAsync(TimeSpan usia, CancellationToken ct) => SesiRalat ? throw new InvalidOperationException("halaman") : Task.FromResult<bool?>(SesiPelayan ?? Sesi);
-    public Task<bool> SesiSahAsync(CancellationToken ct) => SesiRalat ? throw new InvalidOperationException("halaman") : Task.FromResult(Sesi);
+    public Task<bool?> BuktiSesiAsync(TimeSpan usia, CancellationToken ct) => SesiRalat ? throw new InvalidOperationException("halaman") : Task.FromResult<bool?>(PelayanRosak ? null : SesiPelayan ?? Sesi);
+    public Task<bool> SesiSahAsync(CancellationToken ct) => SesiRalat ? throw new InvalidOperationException("halaman") : Task.FromResult(Sesi && !PelayanRosak);
     public Task<HasilBuka> BukaAsync(string kelas, string tarikh, CancellationToken ct)
     {
         Buka++;

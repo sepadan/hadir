@@ -383,6 +383,13 @@ public class SepadanEnjinTests
         Assert.Equal(KeadaanSesi.Belum, p.Gambaran.Sesi);
         d.Halaman.SesiRalat = false;
         await p.SekaliAsync(default);
+        // Semakan manual yang gagal tidak memulihkan Sedia yang lama.
+        Assert.Equal(KeadaanSesi.Sedia, p.Gambaran.Sesi);
+        d.Halaman.SesiRalat = true;
+        await p.SemakSesiAsync();
+        Assert.Equal(KeadaanSesi.Belum, p.Gambaran.Sesi);
+        d.Halaman.SesiRalat = false;
+        await p.SekaliAsync(default);
 
         d.Halaman.Sesi = false; // log keluar, tiada tugasan
         await p.SekaliAsync(default);
@@ -404,6 +411,32 @@ public class SepadanEnjinTests
         d.Halaman.SesiRalat = true;
         await p.SekaliAsync(default);
         Assert.Equal(KeadaanSesi.Tamat, p.Gambaran.Sesi);
+    }
+
+    /// <summary>Dilihat pada MOEIS sebenar 28 Disember 2026: sesi sah, tetapi halaman kehadiran ialah Error 500.</summary>
+    [Fact]
+    public async Task MoeisRosak_BukanSesiTamat_TiadaTuntutan_PulihSendiri()
+    {
+        using var d = new Dunia();
+        d.Stor.SimpanTetapan(new() { EnjinHidup = true });
+        d.Halaman.PelayanRosak = true;
+        using var p = new PengawalEnjin(d.Stor, _ => d.Portal, _ => d.Halaman);
+        var makluman = 0;
+        p.Makluman += (_, _) => makluman++;
+        await p.PasangAsync(PortalDemo.Sambungan);
+        for (var i = 0; i < 400 && p.Gambaran.CubaSemula is null; i++) await Task.Delay(25);
+        await p.TutupAsync();
+        p.Mula();
+        await p.SekaliAsync(default); await p.SekaliAsync(default);
+        Assert.Equal((KeadaanSesi.Belum, KeadaanEnjin.Menunggu, 0), (p.Gambaran.Sesi, p.Gambaran.Enjin, makluman));
+        Assert.Single(p.Aktiviti, a => a.Teks.StartsWith("MOEIS tidak memberi halaman kehadiran"));
+        Assert.DoesNotContain(p.Aktiviti, a => a.Teks.StartsWith("Sesi MOEIS tamat"));
+        Assert.DoesNotContain("klaim", d.Portal.Panggilan);
+        await p.SemakSesiAsync();
+        Assert.Equal(KeadaanSesi.Belum, p.Gambaran.Sesi);
+        d.Halaman.PelayanRosak = false;
+        await p.SekaliAsync(default);
+        Assert.Equal((KeadaanSesi.Sedia, "berjaya"), (p.Gambaran.Sesi, await d.Status(K1)));
     }
 
     [Fact]

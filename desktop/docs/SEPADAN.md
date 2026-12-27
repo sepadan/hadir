@@ -29,7 +29,8 @@ Portal SePadan ↔ API ↔ HADIR Desktop ↔ enjin MOEIS ↔ MOEIS KPM. Tiada Ap
 - Saluran `ujian` hanya ke simulator. Saluran `sebenar` hanya ke MOEIS KPM dalam binaan yang diluluskan.
 - Simulator dan portal demo (`RuangUjian`) wujud hanya semasa sambungan `ujian`. Datanya dipadam dan pengendalinya dilepaskan apabila sambungan diputuskan atau ditukar kepada `sebenar`.
 - Bacaan ulangan bagi kelas yang tidak lagi TELAH DISAHKAN menjadi semakan pengurus. PC tidak mengesahkannya semula sendiri.
-- Status "Sesi sedia" memerlukan bukti daripada pelayan MOEIS yang berusia paling lama lima minit. Jika halaman lebih lama, alamat yang sama diminta di latar tanpa memuat semula halaman. Tanpa bukti, status ialah "Belum disemak".
+- Status "Sesi sedia" memerlukan bukti daripada pelayan MOEIS yang berusia paling lama lima minit. Jika halaman lebih lama, alamat yang sama diminta di latar tanpa memuat semula halaman. Setiap semakan baharu membatalkan bukti lama dahulu, jadi jawapan tamat atau tidak pasti tidak boleh ditukar semula kepada "Sesi sedia" oleh bukti terdahulu atau masa halaman dimuat. Tanpa bukti, status ialah "Belum disemak".
+- Halaman ralat MOEIS bukan sesi tamat. Enjin mencatat bahawa MOEIS tidak memberi halaman kehadiran, tidak menuntut kelas dan mencuba semula.
 - Aktiviti tidak mengandungi nama murid, token atau mesej ralat mentah.
 
 ## Log masuk idMe
@@ -59,7 +60,7 @@ Portal SePadan ↔ API ↔ HADIR Desktop ↔ enjin MOEIS ↔ MOEIS KPM. Tiada Ap
 
 `dotnet test desktop/HadirDesktop.sln`. Tetapkan `HADIR_PLATFORM` kepada folder repo `sepadan/platform` untuk menjalankan ujian terhadap Worker portal sebenar (D1 dalam memori); tanpanya dua ujian itu dilangkau. `HADIR_TANGKAP=<folder>` menyimpan tangkap layar.
 
-Belum diuji: MOEIS KPM sebenar melalui enjin kontrak 2, termasuk jawapan MOEIS kepada semakan sesi di latar, portal yang diterbitkan, Windows 10, dan simpanan serentak daripada komputer lain.
+Belum diuji: MOEIS KPM sebenar melalui enjin kontrak 2, termasuk bacaan kelas (halaman kehadiran MOEIS membalas Error 500 semasa ujian baca sahaja pada 28 Disember 2026), portal yang diterbitkan, Windows 10, dan simpanan serentak daripada komputer lain.
 
 ## Paparan
 

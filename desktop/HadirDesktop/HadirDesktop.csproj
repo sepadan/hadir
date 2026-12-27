@@ -12,7 +12,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- Versi binaan: SATU sumber kebenaran. VersiAplikasi.cs membacanya semula
          daripada assembly; jangan tulis nombor versi di tempat lain. -->
-    <Version>2.1.1</Version>
+    <Version>2.1.2</Version>
     <!-- Ciri binaan SePadan (Sepadan/BinaanSepadan.cs). Binaan biasa menghantar ke MOEIS sebenar (kelulusan Owner 27 Disember 2026, P65); binaan ujian tidak. -->
     <DefineConstants Condition="'$(HADIRUjian)'=='true'">$(DefineConstants);HADIR_UJIAN</DefineConstants>
     <DefineConstants Condition="'$(HADIRLocalTest)'=='true'">$(DefineConstants);HADIR_LOCAL_TEST</DefineConstants>

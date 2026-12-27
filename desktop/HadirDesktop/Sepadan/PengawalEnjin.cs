@@ -29,7 +29,7 @@ public sealed class PengawalEnjin : IDisposable
     private IHalamanMoeis? _halamanAktif;
     private volatile bool _hidup;
     private volatile bool _paksaBaca;
-    private bool _maklumSesi;
+    private bool _maklumSesi, _maklumMoeis;
     private int _gagalTalian;
     private Gambaran _g = new(KeadaanApi.Belum, KeadaanSesi.Belum, KeadaanEnjin.Dijeda, null, null, [], null, null, 0);
 
@@ -78,7 +78,7 @@ public sealed class PengawalEnjin : IDisposable
         _enjin = null;
         _halamanAktif = null;
         _gagalTalian = 0;
-        _maklumSesi = false;
+        _maklumSesi = _maklumMoeis = false;
         if (s is null)
         {
             _hidup = false;
@@ -130,17 +130,19 @@ public sealed class PengawalEnjin : IDisposable
         var lama = Gambaran.Sesi;
         if (!await _satu.WaitAsync(0)) return; // enjin sedang menggunakan halaman dan akan melaporkan sesi sendiri
         try { Tukar(g => g with { Sesi = KeadaanSesi.Menyemak }); 
-            bool? sah = await h.SesiSahAsync(CancellationToken.None) ? await h.BuktiSesiAsync(TimeSpan.FromSeconds(10), CancellationToken.None) : false;
+            await h.SesiSahAsync(CancellationToken.None); // buka halaman kehadiran jika perlu
+            var sah = await h.BuktiSesiAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
             if (sah is { } s) SetSesi(s); else Tukar(g => g with { Sesi = KeadaanSesi.Belum });
         }
-        catch { Tukar(g => g with { Sesi = lama }); }
+        // Semakan gagal bukan bukti: Sedia yang lama tidak dipulihkan.
+        catch { Tukar(g => g with { Sesi = lama == KeadaanSesi.Tamat ? lama : KeadaanSesi.Belum }); }
         finally { _satu.Release(); }
         if (Gambaran.Sesi == KeadaanSesi.Sedia && lama != KeadaanSesi.Sedia) { Catat("info", "", "Sesi MOEIS sedia."); Bangunkan(); }
     }
 
     private void SetSesi(bool sah)
     {
-        if (sah) _maklumSesi = false;
+        if (sah) _maklumSesi = _maklumMoeis = false;
         Tukar(g => g with { Sesi = sah ? KeadaanSesi.Sedia : KeadaanSesi.Tamat });
     }
 
@@ -190,6 +192,11 @@ public sealed class PengawalEnjin : IDisposable
                 _maklumSesi = true;
                 Catat("amaran", "", "Sesi MOEIS tamat. Enjin menunggu log masuk semula.");
                 Makluman?.Invoke("Log masuk MOEIS diperlukan", "Sesi MOEIS tamat. Buka HADIR Desktop dan log masuk semula.");
+            }
+            if (r.Hasil == HasilPusingan.MoeisTiada && !_maklumMoeis)
+            {
+                _maklumMoeis = true;
+                Catat("amaran", "", "MOEIS tidak memberi halaman kehadiran. Mungkin pelayan MOEIS bermasalah. Dicuba semula sendiri.");
             }
             Tukar(g => g with
             {

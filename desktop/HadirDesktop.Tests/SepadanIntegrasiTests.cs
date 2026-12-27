@@ -243,7 +243,69 @@ public class SepadanIntegrasiTests
         Assert.True(await h.SesiSahAsync(default)); // halaman sahaja tidak cukup sebagai bukti
         Assert.True(await h.BuktiSesiAsync(TimeSpan.FromHours(1), default));
         Assert.False(await h.BuktiSesiAsync(TimeSpan.Zero, default));
+        // Codex P2: selepas pelayan menjawab tamat, bukti lama yang masih dalam had lima minit tidak memulihkan Sedia pada halaman yang sama.
+        var lima = TimeSpan.FromMinutes(5);
+        Task Js(string js) => wv.CoreWebView2.ExecuteScriptAsync(js);
+        Assert.False(await h.BuktiSesiAsync(lima, default));
+        sim.Sesi = true; // log masuk semula: semakan baharu ke pelayan memulihkannya
+        Assert.True(await h.BuktiSesiAsync(lima, default));
+        await Js("window.fetchAsal=window.fetch;window.panggilan=0");
+        foreach (var (jawapan, jangkaan) in new (string, bool?)[]
+        {
+            ("Promise.resolve(new Response('',{status:401}))", false), ("Promise.resolve(new Response('',{status:500}))", null),
+            ("Promise.resolve(new Response('<p>lain</p>'))", null), ("Promise.reject(new Error('talian'))", null),
+        })
+        {
+            await Js("window.fetch=function(){window.panggilan++;return " + jawapan + ";}");
+            Assert.Equal(jangkaan, await h.BuktiSesiAsync(TimeSpan.Zero, default));
+            Assert.Equal(jangkaan, await h.BuktiSesiAsync(lima, default));
+            await Js("window.fetch=window.fetchAsal");
+            Assert.True(await h.BuktiSesiAsync(lima, default));
+        }
+        Assert.Equal("8", await wv.CoreWebView2.ExecuteScriptAsync("window.panggilan"));
+
+        // Masa halaman dimuat juga bukan bukti selepas semakan pertama pada halaman itu gagal.
+        await h.BukaAsync("1 BIJAK", hari, default);
+        Assert.Equal("true", await wv.CoreWebView2.ExecuteScriptAsync("window.__hadirSah===undefined"));
+        Assert.True(await h.BuktiSesiAsync(lima, default));
+        await Js("window.penanda=1;window.fetchAsal=window.fetch;window.fetch=function(){return Promise.reject(new Error('talian'));}");
+        Assert.Null(await h.BuktiSesiAsync(TimeSpan.Zero, default));
+        Assert.Null(await h.BuktiSesiAsync(lima, default));
+
+        // Jawapan sah yang lewat daripada semakan terdahulu tidak mengatasi jawapan tamat yang terkini.
+        await Js("window.fetch=function(){return new Promise(function(r){window.lewat=function(){r(new Response('<div id=x></div>'+document.documentElement.outerHTML));};});}");
+        Assert.NotEqual(true, await h.BuktiSesiAsync(TimeSpan.Zero, default));
+        await Js("window.fetch=function(){return Promise.resolve(new Response('',{status:401}));}");
+        Assert.False(await h.BuktiSesiAsync(TimeSpan.Zero, default));
+        await Js("window.lewat()");
+        await Task.Delay(300);
+        Assert.False(await h.BuktiSesiAsync(lima, default));
+
+        // Log masuk semula melalui halaman baharu.
+        Assert.Equal(HasilBuka.Sedia, await h.BukaAsync("1 BIJAK", hari, default));
+        Assert.True(await h.BuktiSesiAsync(lima, default));
+        await Js("window.penanda=1");
+        sim.Sesi = false;
+        Assert.False(await h.BuktiSesiAsync(TimeSpan.Zero, default));
         Assert.Equal("1", await wv.CoreWebView2.ExecuteScriptAsync("window.penanda"));
+
+        // Halaman ralat pelayan (Error 500 dengan kod HTTP 200, seperti MOEIS sebenar) bukan sesi tamat; halaman log masuk ialah sesi tamat.
+        var rosak = true;
+        void Ralat(object? _, CoreWebView2WebResourceRequestedEventArgs x)
+        {
+            if (rosak) x.Response = wv.CoreWebView2.Environment.CreateWebResourceResponse(new MemoryStream("<h1>Error 500 - Internal Server Error.</h1>"u8.ToArray()), 200, "OK", "Content-Type: text/html");
+        }
+        sim.Sesi = true;
+        await h.BukaAsync("1 BIJAK", hari, default);
+        wv.CoreWebView2.WebResourceRequested += Ralat;
+        Assert.Null(await h.BuktiSesiAsync(TimeSpan.Zero, default)); // halaman lama masih terbuka
+        Assert.Equal(HasilBuka.TidakSedia, await h.BukaAsync("1 BIJAK", hari, default));
+        Assert.False(await h.SesiSahAsync(default));
+        Assert.Null(await h.BuktiSesiAsync(lima, default));
+        rosak = sim.Sesi = false;
+        await Assert.ThrowsAsync<RalatSesiTamat>(() => h.BukaAsync("1 BIJAK", hari, default));
+        Assert.False(await h.BuktiSesiAsync(lima, default));
+        wv.CoreWebView2.WebResourceRequested -= Ralat;
 
         // Pengendali dilepaskan: simulator tidak lagi melayan halaman dalam WebView ini.
         lepas();
