@@ -125,6 +125,32 @@ public sealed class HalamanMoeisWebView2 : IHalamanMoeis
         return HosKehadiran(await Alamat()) && await Benar(AdaTab);
     }
 
+    /// <summary>
+    /// Halaman yang sudah lama terbuka kekal kelihatan sah walaupun pelayan telah menamatkan sesi. Selepas <paramref name="usia"/>, alamat yang
+    /// sama diminta di latar dengan kuki halaman itu; borang yang sedang dibuka pengguna tidak disentuh.
+    /// </summary>
+    public async Task<bool?> BuktiSesiAsync(TimeSpan usia, CancellationToken ct)
+    {
+        var u = await Alamat();
+        if (!Simulator && u?.Host == new Uri(IdMeLoginEndpoints.IdMeOrigin).Host) return false;
+        if (!HosKehadiran(u) || await Teks("document.readyState") != "complete") return null;
+        if (!await Benar(AdaTab)) return false;
+        if (await Benar("Date.now()-Math.max(performance.timeOrigin,window.__hadirSah||0)<=" + (long)usia.TotalMilliseconds)) return true;
+        await Skrip("""
+            (function(){window.__hadirSesi='';var c=new AbortController();setTimeout(function(){c.abort();},10000);
+            fetch(location.href,{credentials:'include',redirect:'manual',cache:'no-store',signal:c.signal}).then(function(r){
+              if(r.type==='opaqueredirect'||r.status===401||r.status===403)return 'tamat';
+              if(!r.ok)return 'tidak-pasti';
+              return r.text().then(function(t){var d=new DOMParser().parseFromString(t,'text/html');
+                if(d.querySelector(__TAB__)){window.__hadirSah=Date.now();return 'sah';}
+                return d.querySelector('input[type=password],button#masuk')?'tamat':'tidak-pasti';});
+            }).catch(function(){return 'tidak-pasti';}).then(function(k){window.__hadirSesi=k;});})()
+            """.Replace("__TAB__", Lit(SkripMoeis.SelektorTabHarian)));
+        string? k = null;
+        await Tunggu(async () => (k = await Teks("window.__hadirSesi")) is not "", ct);
+        return k switch { "sah" => true, "tamat" => false, _ => null };
+    }
+
     public async Task<bool> MasukAsync(CancellationToken ct) => _masuk is not null && await _masuk() && await SesiSahAsync(ct);
 
     private static string AdaTab => "!!document.querySelector(" + Lit(SkripMoeis.SelektorTabHarian) + ")";
@@ -138,8 +164,11 @@ public sealed class HalamanMoeisWebView2 : IHalamanMoeis
 
     // ---------- baca ----------
 
+    public KeadaanHalaman? Dibuka { get; private set; }
+
     public async Task<HasilBuka> BukaAsync(string kelas, string tarikhIso, CancellationToken ct)
     {
+        Dibuka = null;
         if (KelasTahunMoeis.Terbitkan(kelas) is not { Ok: true } sasaran) return HasilBuka.KelasTiada;
         if (PenghantaranMoeisFlow.FormatTarikhPaparan(tarikhIso) is not { } tarikh) return HasilBuka.TidakSedia;
         if (await Navigasi() != HasilMuat.Selesai) return HasilBuka.TidakSedia;
@@ -168,9 +197,10 @@ public sealed class HalamanMoeisWebView2 : IHalamanMoeis
             if (!ok) await Task.Delay(_m.PollMs, ct);
             return ok;
         }, ct);
-        if (!tenang || lepas!.Tarikh != tarikh) return HasilBuka.TidakSedia;
-        // Kelas dibaca semula daripada pemilih halaman, bukan disalin daripada tugasan.
-        return PadananDropdown.Padan("", lepas.Tahun, sasaran.Tahun) && PadananDropdown.Padan("", lepas.Kelas, sasaran.Kelas) ? HasilBuka.Sedia : HasilBuka.TidakSedia;
+        // Kelas dan tarikh dibaca semula daripada pemilih halaman, bukan disalin daripada tugasan.
+        if (!tenang || !lepas!.Untuk(kelas, tarikhIso)) return HasilBuka.TidakSedia;
+        Dibuka = lepas;
+        return HasilBuka.Sedia;
     }
 
     public async Task<KeadaanHalaman?> BacaAsync(CancellationToken ct)

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -102,16 +103,23 @@ public sealed class SimulatorMoeis
         }
     }
 
-    public void Pasang(CoreWebView2 wv)
+    /// <summary>Layan halaman simulator dalam WebView ini. Panggil hasilnya untuk melepaskan pengendali.</summary>
+    public Action Pasang(CoreWebView2 wv)
     {
-        wv.AddWebResourceRequestedFilter(Asal + "/*", CoreWebView2WebResourceContext.All);
-        wv.WebResourceRequested += (_, e) =>
+        void Layan(object? _, CoreWebView2WebResourceRequestedEventArgs e)
         {
             if (!e.Request.Uri.StartsWith(Asal + "/", StringComparison.Ordinal)) return;
             var badan = "";
             if (e.Request.Content is { } c) using (var r = new StreamReader(c, Encoding.UTF8)) badan = r.ReadToEnd();
             var (kod, jenis, isi) = Jawab(e.Request.Method, new Uri(e.Request.Uri), badan);
             e.Response = wv.Environment.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(isi)), kod, kod == 200 ? "OK" : "Ralat", "Content-Type: " + jenis + "\r\nCache-Control: no-store");
+        }
+        wv.AddWebResourceRequestedFilter(Asal + "/*", CoreWebView2WebResourceContext.All);
+        wv.WebResourceRequested += Layan;
+        return () =>
+        {
+            wv.WebResourceRequested -= Layan;
+            wv.RemoveWebResourceRequestedFilter(Asal + "/*", CoreWebView2WebResourceContext.All);
         };
     }
 }
@@ -131,6 +139,39 @@ public sealed class PelayanBersimulator(IPelayanSepadan dalam, SimulatorMoeis si
     public Task<string> BacaAsync(string id, int v, Bacaan b, CancellationToken ct) => dalam.BacaAsync(id, v, b, ct);
     public Task LepasAsync(string id, string t, string kod, CancellationToken ct) => dalam.LepasAsync(id, t, kod, ct);
     public Task SelesaiAsync(LaporanTertangguh l, CancellationToken ct) => dalam.SelesaiAsync(l, ct);
+}
+
+/// <summary>
+/// Simulator dan portal demo wujud hanya semasa sambungan saluran ujian. Sambungan sebenar tidak pernah melalui simulator, jadi nama murid
+/// sebenar tidak boleh tersalin ke dalamnya.
+/// </summary>
+public sealed class RuangUjian(string folder)
+{
+    private Action? _lepas;
+    public SimulatorMoeis? Sim { get; private set; }
+    public PortalDemo? Demo { get; private set; }
+
+    public void Sediakan(Sambungan s, CoreWebView2? wv)
+    {
+        if (s.Saluran != "ujian") return;
+        if (s.Demo) Demo ??= new PortalDemo(folder);
+        if (Sim is not null) return;
+        Sim = new SimulatorMoeis(folder);
+        if (wv is not null) _lepas = Sim.Pasang(wv);
+    }
+
+    public IPelayanSepadan Portal(Sambungan s, HttpClient http) =>
+        s.Saluran != "ujian" ? new PelayanSepadan(http, s) : new PelayanBersimulator(s.Demo ? Demo! : new PelayanSepadan(http, s), Sim!);
+
+    /// <summary>Padam data simulator dan demo, dan lepaskan pengendali halaman.</summary>
+    public void Lepas()
+    {
+        _lepas?.Invoke();
+        _lepas = null;
+        Sim?.Kosongkan();
+        Demo?.Kosongkan();
+        (Sim, Demo) = (null, null);
+    }
 }
 
 public static class SumberTerbenam

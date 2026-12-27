@@ -15,8 +15,17 @@ public sealed record KeadaanHalaman(string Tahun, string Kelas, string Tarikh, b
     public bool SamaDengan(KeadaanHalaman? lain) => lain is not null && Tahun == lain.Tahun && Kelas == lain.Kelas && Tarikh == lain.Tarikh &&
         Lengkap == lain.Lengkap && Disahkan == lain.Disahkan && Baris.SequenceEqual(lain.Baris);
 
-    public Bacaan UntukPortal(string kelas, string tarikhIso) =>
-        new(kelas, tarikhIso, Lengkap, Disahkan, Baris.Select(b => new BarisBacaan(b.Nama, b.Kategori, b.Sebab)).ToArray());
+    public bool SasaranSama(KeadaanHalaman? lain) => lain is not null && Tahun == lain.Tahun && Kelas == lain.Kelas && Tarikh == lain.Tarikh;
+
+    /// <summary>Tahun, kelas dan tarikh yang dibaca daripada pemilih halaman ini ialah kelas dan tarikh tugasan.</summary>
+    public bool Untuk(string kelas, string tarikhIso) =>
+        KelasTahunMoeis.Terbitkan(kelas) is { Ok: true } s && PadananDropdown.Padan("", Tahun, s.Tahun) && PadananDropdown.Padan("", Kelas, s.Kelas) &&
+        PenghantaranMoeisFlow.FormatTarikhPaparan(tarikhIso) is { } t && Tarikh == t;
+
+    /// <summary>Label tugasan hanya diberi kepada bacaan yang memang daripada kelas dan tarikh itu.</summary>
+    public Bacaan UntukPortal(string kelas, string tarikhIso) => Untuk(kelas, tarikhIso)
+        ? new(kelas, tarikhIso, Lengkap, Disahkan, Baris.Select(b => new BarisBacaan(b.Nama, b.Kategori, b.Sebab)).ToArray())
+        : throw new InvalidOperationException("Bacaan bukan daripada kelas dan tarikh tugasan.");
 
     /// <summary>Keadaan asal ditambah TEPAT tulis dan buang. Null jika rancangan menunjuk baris yang tiada.</summary>
     public KeadaanHalaman? Selepas(IReadOnlyList<Tulisan> tulis, IReadOnlyList<int> buang)
@@ -64,6 +73,13 @@ public interface IHalamanMoeis
     /// <summary>Muat semula halaman, kemudian pilih tarikh dan kelas. Borang yang belum disimpan dibuang.</summary>
     /// <exception cref="RalatSesiTamat"/>
     Task<HasilBuka> BukaAsync(string kelas, string tarikhIso, CancellationToken ct);
+    /// <summary>
+    /// Bukti sesi tanpa memuat semula atau mengalihkan halaman. true: pelayan MOEIS memberi halaman kehadiran dalam tempoh <paramref name="usia"/>;
+    /// false: log masuk diperlukan; null: tidak dapat dipastikan.
+    /// </summary>
+    Task<bool?> BuktiSesiAsync(TimeSpan usia, CancellationToken ct);
+    /// <summary>Halaman yang disahkan oleh BukaAsync terakhir; null jika ia tidak memulangkan Sedia.</summary>
+    KeadaanHalaman? Dibuka { get; }
     /// <summary>Baca halaman yang sedang dipaparkan tanpa memuatkannya semula.</summary>
     Task<KeadaanHalaman?> BacaAsync(CancellationToken ct);
     /// <summary>Ubah tepat baris yang diberi dalam borang. Tiada simpanan.</summary>

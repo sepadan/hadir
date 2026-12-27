@@ -2,7 +2,8 @@ namespace HadirDesktop.Sepadan;
 
 public enum HasilPusingan { Siap, DimatikanPortal, SaluranDisekat, SesiTamat, Dijeda }
 
-public sealed record Ringkasan(HasilPusingan Hasil, StatusPeranti Status, IReadOnlyList<Tugasan> Senarai);
+/// <param name="SesiSah">Bukti sesi MOEIS daripada pusingan ini: true atau false hanya jika halaman disemak; null jika tidak.</param>
+public sealed record Ringkasan(HasilPusingan Hasil, StatusPeranti Status, IReadOnlyList<Tugasan> Senarai, bool? SesiSah = null);
 
 /// <summary>
 /// Enjin kontrak 2 (P63: MOEIS sumber utama). Pelayan memadankan nama dan memutuskan; enjin membaca halaman, menyemaknya tiga kali,
@@ -61,12 +62,14 @@ public sealed class EnjinSepadan
         if (!Dibenarkan) return new(HasilPusingan.SaluranDisekat, status, senarai);
 
         var hasil = HasilPusingan.Siap;
+        bool? sesi = null;
         try
         {
             var kerja = senarai.Where(t => t.TarikhIso == status.HariIni).ToList();
             var perlu = kerja.Where(t => t.Status is "menunggu" or "sedang_dihantar" ||
                 (t.Status == "tersimpan" && !_disahkanDicuba.Contains(t.Id + "#" + t.Versi + "#" + t.Dikemaskini))).ToList();
             var ulang = kerja.Where(t => t.Status == "berjaya" && _masa.GetUtcNow() - _dibaca.GetValueOrDefault(t.Id + "#" + t.Versi) >= selangBaca).ToList();
+            // Tiada kerja: sesi tetap disemak supaya paparan tidak mendakwa sesi yang sudah tamat. Tiada log masuk automatik.
             if (perlu.Count + ulang.Count > 0 && !await _halaman.SesiSahAsync(ct) && !await _halaman.MasukAsync(ct)) hasil = HasilPusingan.SesiTamat;
             else
             {
@@ -80,10 +83,20 @@ public sealed class EnjinSepadan
                     else if (await HantarAsync(t, ct)) await SusulAsync(t.Id, status.HariIni, ct);
                 }
             }
+            if (hasil != HasilPusingan.SesiTamat) sesi = await SesiAsync(ct);
         }
         catch (RalatSesiTamat) { hasil = HasilPusingan.SesiTamat; }
         finally { _kelasSemasa(null); }
-        return new(hasil, status, await _portal.SenaraiAsync(ct));
+        return new(hasil, status, await _portal.SenaraiAsync(ct), hasil == HasilPusingan.SesiTamat ? false : sesi);
+    }
+
+    /// <summary>Umur bukti sesi yang masih diterima semasa enjin menunggu.</summary>
+    public static readonly TimeSpan UsiaSesi = TimeSpan.FromMinutes(5);
+
+    private async Task<bool?> SesiAsync(CancellationToken ct)
+    {
+        try { return await _halaman.BuktiSesiAsync(UsiaSesi, ct); }
+        catch (Exception e) when (e is not (OperationCanceledException or RalatSesiTamat)) { return null; }
     }
 
     /// <summary>true: halaman berubah semasa RPC `diselaras`, jadi tugasan ini perlu disusuli serta-merta.</summary>
@@ -182,6 +195,8 @@ public sealed class EnjinSepadan
             var mula = _masa.GetUtcNow();
             var h = await _halaman.BacaAsync(ct);
             if (h is not { Lengkap: true } || h.Baris.Count == 0) return (null, HasilBuka.TidakSedia);
+            // Pengguna boleh menukar tahun, kelas atau tarikh selepas BukaAsync: sasaran disemak pada bacaan yang akan digunakan.
+            if (!h.SasaranSama(_halaman.Dibuka) || !h.Untuk(kelas, tarikh)) return (null, HasilBuka.TidakSedia);
             if (_masa.GetUtcNow() - mula <= HadBacaan) return (h, HasilBuka.Sedia);
         }
         return (null, HasilBuka.TidakSedia);
@@ -219,7 +234,7 @@ public sealed class EnjinSepadan
         var hasil = await _portal.BacaAsync(t.Id, t.Versi, asal.UntukPortal(t.Kelas, t.TarikhIso), ct);
         if (hasil is "sepadan" or "diselaras" or "semak") _dibaca[t.Id + "#" + t.Versi] = _masa.GetUtcNow();
         if (hasil == "diselaras") _catat("selaras", t.Kelas, "Perubahan manual dalam MOEIS diikuti oleh SePadan.");
-        if (hasil == "semak") _catat("semak", t.Kelas, "MOEIS berbeza daripada SePadan. Perlu semakan pengurus di portal.");
+        if (hasil == "semak") _catat("semak", t.Kelas, "Perlu semakan pengurus. Lihat sebabnya di portal.");
         return hasil == "diselaras" && !asal.SamaDengan(await _halaman.BacaAsync(ct));
     }
 

@@ -230,6 +230,182 @@ public class SepadanEnjinTests
         Assert.Equal(0, d.Halaman.Buka);
     }
 
+    // ---------- Codex P1: kelas dan tarikh pada bacaan yang digunakan ----------
+
+    [Theory]
+    [InlineData("tarikh")] [InlineData("tahun")] [InlineData("kelas")] [InlineData("kelas-awalan")]
+    public async Task SasaranDitukarSelepasBuka_SemuaHadir_TiadaRpcTulisanAtauBerjaya(string apa)
+    {
+        using var d = new Dunia();
+        void Tukar()
+        {
+            if (apa == "tarikh") d.Halaman.Tarikh = "01/01/2020";
+            if (apa == "tahun") d.Halaman.Tahun = "TAHUN ENAM";
+            if (apa == "kelas") d.Halaman.NamaKelas = "CERDIK";
+            if (apa == "kelas-awalan") d.Halaman.NamaKelas = "BIJAK DUA"; // peraturan awalan dropdown menerima nama ini
+        }
+        d.Halaman.SelepasBuka = Tukar;
+        foreach (var h in d.Halaman.Kelas.Values) h.Disahkan = true; // halaman lain kelihatan sah dan semua hadir
+        await d.Pusing();
+        Assert.Contains("klaim", d.Portal.Panggilan);
+        Assert.DoesNotContain(d.Portal.Panggilan, p => p == "perbaharui" || p.StartsWith("selesai"));
+        Assert.Equal(0, d.Halaman.Ubah);
+        Assert.All(d.Halaman.Kelas.Values, h => Assert.Equal(0, h.Simpanan));
+        Assert.Equal("menunggu", await d.Status(K2)); // K2 semua hadir
+        d.Halaman.SelepasBuka = null;
+        await d.Pusing();
+        Assert.Equal("berjaya", await d.Status(K2));
+
+        // Bacaan ulangan daripada sasaran lain tidak dihantar.
+        d.Halaman.SelepasBuka = Tukar;
+        d.Portal.Panggilan.Clear();
+        await d.Pusing(TimeSpan.Zero);
+        Assert.DoesNotContain("baca", d.Portal.Panggilan);
+    }
+
+    [Theory]
+    [InlineData("selepas-rpc")] [InlineData("sebelum-simpan")]
+    public async Task TarikhDitukarSelepasBacaan_TidakDisimpan(string saat)
+    {
+        using var d = new Dunia();
+        void Tukar() => d.Halaman.Tarikh = "01/01/2020";
+        if (saat == "selepas-rpc") d.Portal.Selepas = n => { if (n == "perbaharui") Tukar(); }; else d.Halaman.SebelumSimpan = Tukar;
+        await d.Pusing();
+        Assert.All(d.Halaman.Kelas.Values, h => Assert.Equal(0, h.Simpanan));
+        Assert.DoesNotContain(d.Portal.Panggilan, p => p.StartsWith("selesai"));
+        Assert.Contains("lepas:halaman-berubah", d.Portal.Panggilan);
+    }
+
+    [Fact]
+    public async Task TarikhDitukarSemasaPengesahan_TidakDilaporBerjaya()
+    {
+        using var d = new Dunia();
+        d.Halaman.SelepasSimpan = () => d.Halaman.SelepasBuka = () => d.Halaman.Tarikh = "01/01/2020";
+        await d.Pusing();
+        Assert.Equal(("tersimpan", 1), (await d.Status(K1), d.H(K1).Simpanan));
+        Assert.DoesNotContain("selesai:berjaya", d.Portal.Panggilan);
+    }
+
+    [Fact]
+    public void UntukPortal_MenolakLabelYangBukanDaripadaHalaman()
+    {
+        var h = new KeadaanHalaman("TAHUN DUA", "BIJAK", "28/12/2026", true, true, [new("a", "A", "", "")]);
+        Assert.Equal("2026-12-28", h.UntukPortal("2 BIJAK", "2026-12-28").TarikhIso);
+        foreach (var (k, t) in new[] { ("2 BIJAK", "2026-12-27"), ("3 BIJAK", "2026-12-28"), ("2 CERDIK", "2026-12-28") })
+            Assert.Throws<InvalidOperationException>(() => h.UntukPortal(k, t));
+    }
+
+    [Fact]
+    public async Task LencanaHilangSelepasSelesai_MintaSemakan_TanpaSimpanSemula()
+    {
+        using var d = new Dunia();
+        await d.Pusing();
+        d.H(K2).Disahkan = false;
+        await d.Pusing(TimeSpan.Zero); await d.Pusing(TimeSpan.Zero);
+        Assert.Equal(("semakan_manual", 1), (await d.Status(K2), d.H(K2).Simpanan));
+    }
+
+    // ---------- Codex P2: simulator hanya untuk saluran ujian ----------
+
+    [Fact]
+    public async Task TukarSaluran_NamaSebenarTidakMasukSimulator_KeduaDuaArah()
+    {
+        using var f = new FolderSementara();
+        var fail = Path.Combine(f.Laluan, "simulator.dat");
+        var nama = "";
+        using var http = new HttpClient(new Http((_, _) => Balas(new { ok = true, hasil = new { id = "t", tarikhIso = "2026-12-28", kelas = "2 BIJAK", semuaHadir = false, tuntutan = new string('d', 32),
+            murid = new[] { new { nama, kategori = "D", sebab = "DEMAM", ruj = new string('e', 16) } } } })));
+        Sambungan S(string saluran) => new(Alamat, Token, "S", "K", "P", saluran);
+        var r = new RuangUjian(f.Laluan);
+        bool Ada(string n) => r.Sim!.Jawab("GET", new Uri(SimulatorMoeis.Asal + "/data"), "").Badan.Contains(n);
+
+        r.Sediakan(S("ujian"), null);
+        r.Sim!.Sesi = true;
+        nama = "NAMA UJIAN";
+        Assert.NotNull(await r.Portal(S("ujian"), http).KlaimAsync("t", false, default));
+        Assert.True(Ada("NAMA UJIAN"));
+
+        // Walaupun simulator masih wujud, portal sebenar tidak dibalut.
+        nama = "NAMA SEBENAR";
+        r.Sediakan(S("sebenar"), null);
+        var sebenar = r.Portal(S("sebenar"), http);
+        Assert.Equal("NAMA SEBENAR", (await sebenar.KlaimAsync("t", false, default))!.Murid.Single().Nama);
+        Assert.IsType<PelayanSepadan>(sebenar);
+        Assert.False(Ada("NAMA SEBENAR"));
+        r.Lepas();
+        Assert.Null(r.Sim);
+        Assert.False(File.Exists(fail));
+        await r.Portal(S("sebenar"), http).KlaimAsync("t", false, default);
+        Assert.False(File.Exists(fail));
+
+        // Kembali ke ujian: simulator baharu, tanpa nama daripada sambungan terdahulu.
+        nama = "NAMA UJIAN DUA";
+        r.Sediakan(S("ujian"), null);
+        r.Sim!.Sesi = true;
+        await r.Portal(S("ujian"), http).KlaimAsync("t", false, default);
+        Assert.Equal((true, false, false), (Ada("NAMA UJIAN DUA"), Ada("\"NAMA UJIAN\""), Ada("NAMA SEBENAR")));
+    }
+
+    // ---------- Codex P2: status sesi memerlukan bukti ----------
+
+    [Fact]
+    public async Task Sesi_TiadaTugasan_LogKeluarDipaparTamat_DanSediaHanyaDenganBukti()
+    {
+        using var d = new Dunia();
+        d.Stor.SimpanTetapan(new() { EnjinHidup = true });
+        using var p = new PengawalEnjin(d.Stor, _ => d.Portal, _ => d.Halaman);
+        var makluman = 0;
+        p.Makluman += (_, _) => makluman++;
+        async Task Tunggu(Func<bool> f) { for (var i = 0; i < 400 && !f(); i++) await Task.Delay(25); Assert.True(f()); }
+        await p.PasangAsync(PortalDemo.Sambungan);
+        await Tunggu(() => p.Gambaran.CubaSemula is not null && p.Gambaran.Kelas.All(k => k.Status == "berjaya"));
+        await p.TutupAsync();
+        p.Mula(); // gelung sudah berhenti; pusingan dijalankan satu demi satu di bawah
+        await p.SekaliAsync(default);
+        Assert.Equal(KeadaanSesi.Sedia, p.Gambaran.Sesi);
+        var buka = d.Halaman.Buka;
+
+        // Halaman masih terbuka tetapi pelayan sudah menamatkan sesi; butang Semak sesi memberi jawapan yang sama.
+        d.Halaman.SesiPelayan = false;
+        await p.SekaliAsync(default);
+        Assert.Equal(KeadaanSesi.Tamat, p.Gambaran.Sesi);
+        d.Halaman.SesiPelayan = null;
+        await p.SemakSesiAsync();
+        Assert.Equal(KeadaanSesi.Sedia, p.Gambaran.Sesi);
+        d.Halaman.SesiPelayan = false;
+        await p.SemakSesiAsync();
+        Assert.Equal(KeadaanSesi.Tamat, p.Gambaran.Sesi);
+        // Bukti tidak dapat diperoleh: Sedia tidak dikekalkan.
+        d.Halaman.SesiPelayan = null;
+        await p.SekaliAsync(default);
+        d.Halaman.SesiRalat = true;
+        await p.SekaliAsync(default);
+        Assert.Equal(KeadaanSesi.Belum, p.Gambaran.Sesi);
+        d.Halaman.SesiRalat = false;
+        await p.SekaliAsync(default);
+
+        d.Halaman.Sesi = false; // log keluar, tiada tugasan
+        await p.SekaliAsync(default);
+        Assert.Equal((KeadaanSesi.Tamat, KeadaanEnjin.Menunggu), (p.Gambaran.Sesi, p.Gambaran.Enjin));
+        await p.SekaliAsync(default); // dahulu ditukar kembali kepada Sedia di sini
+        Assert.Equal(KeadaanSesi.Tamat, p.Gambaran.Sesi);
+        Assert.Equal((buka, 0), (d.Halaman.Buka, makluman)); // tiada kelas menunggu: tiada halaman dibuka atau gangguan
+
+        d.Demo.GuruHantar(); // kini ada kerja: pengguna diberitahu sekali sahaja
+        await p.SekaliAsync(default); await p.SekaliAsync(default);
+        Assert.Equal((KeadaanSesi.Tamat, KeadaanEnjin.MenungguSesi, 1), (p.Gambaran.Sesi, p.Gambaran.Enjin, makluman));
+
+        d.Halaman.Sesi = true;
+        await p.SekaliAsync(default);
+        Assert.Equal(KeadaanSesi.Sedia, p.Gambaran.Sesi);
+        // Tiada bukti baharu (portal dimatikan atau halaman gagal dibaca): status terakhir tidak ditukar kepada Sedia.
+        d.Halaman.Sesi = false;
+        await p.SekaliAsync(default);
+        d.Halaman.SesiRalat = true;
+        await p.SekaliAsync(default);
+        Assert.Equal(KeadaanSesi.Tamat, p.Gambaran.Sesi);
+    }
+
     [Fact]
     public void HanyaBinaanBiasa_MembukaPenghantaranSebenar() => Assert.Equal(!BinaanSepadan.Ujian, BinaanSepadan.PenghantaranSebenar);
 

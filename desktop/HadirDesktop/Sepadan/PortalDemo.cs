@@ -141,6 +141,7 @@ public sealed class PortalDemo : IPelayanSepadan
         if (k.Status != "berjaya" || k.Versi != versi) return "lapuk";
         var (sebab, _, _) = Banding(k, b);
         if (sebab == "semak") Tukar(k, "semakan_manual", TeksSemak);
+        if (sebab is null or "diselaras" && !b.Disahkan) { Tukar(k, "semakan_manual", "Kelas ini tidak lagi bertanda TELAH DISAHKAN dalam MOEIS."); return "semak"; }
         return sebab ?? "sepadan";
     });
     public Task LepasAsync(string id, string t, string kod, CancellationToken ct) => Buat(() =>

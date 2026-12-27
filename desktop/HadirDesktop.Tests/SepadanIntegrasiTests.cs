@@ -178,7 +178,7 @@ public class SepadanIntegrasiTests
         borang.Show();
         await wv.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(f.Laluan, "wv")));
         var sim = new SimulatorMoeis();
-        sim.Pasang(wv.CoreWebView2);
+        var lepas = sim.Pasang(wv.CoreWebView2);
         var h = new HalamanMoeisWebView2(() => wv.CoreWebView2, new Ui(borang), true);
         var hari = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM-dd");
 
@@ -225,7 +225,47 @@ public class SepadanIntegrasiTests
         sim.TandaManual("4 BIJAK", hari, 0, "D", "DEMAM");
         await e.PusinganAsync(TimeSpan.Zero, default);
         Assert.Contains((await demo.SenaraiAsync(default)), t => t.Kelas == "4 BIJAK" && t.Mesej.Contains("mengikut MOEIS"));
+
+        // Pengguna menukar tarikh pada halaman sebenar sejurus selepas ia dibuka: bacaan itu tidak dihantar atau disimpan.
+        var demo2 = new PortalDemo();
+        var sim2 = sim.Lihat("2 BIJAK", hari).Simpanan;
+        var portal = new PortalBercangkuk(demo2);
+        var tukar = new HalamanDitukar(h, () => wv.CoreWebView2.ExecuteScriptAsync("(function(){var t=document.querySelector('#tkh_HH');t.value='01/01/2020';t.onchange();})()"));
+        await new EnjinSepadan(portal, tukar, new StorSepadan(f.Laluan), "ujian", (_, _, _) => { }).PusinganAsync(TimeSpan.Zero, default);
+        Assert.Contains("lepas:halaman-tidak-sedia", portal.Panggilan);
+        Assert.DoesNotContain(portal.Panggilan, p => p == "perbaharui" || p.StartsWith("selesai"));
+        Assert.Equal(sim2, sim.Lihat("2 BIJAK", hari).Simpanan);
+
+        // Pelayan menamatkan sesi, tetapi halaman lama masih terbuka: bukti lama tidak diterima dan halaman pengguna tidak dimuat semula.
+        await wv.CoreWebView2.ExecuteScriptAsync("window.penanda=1");
+        Assert.True(await h.BuktiSesiAsync(TimeSpan.Zero, default));
+        sim.Sesi = false;
+        Assert.True(await h.SesiSahAsync(default)); // halaman sahaja tidak cukup sebagai bukti
+        Assert.True(await h.BuktiSesiAsync(TimeSpan.FromHours(1), default));
+        Assert.False(await h.BuktiSesiAsync(TimeSpan.Zero, default));
+        Assert.Equal("1", await wv.CoreWebView2.ExecuteScriptAsync("window.penanda"));
+
+        // Pengendali dilepaskan: simulator tidak lagi melayan halaman dalam WebView ini.
+        lepas();
+        var selesai = new TaskCompletionSource<bool>();
+        wv.CoreWebView2.NavigationCompleted += (_, x) => selesai.TrySetResult(x.IsSuccess);
+        wv.CoreWebView2.Navigate(SimulatorMoeis.Url);
+        Assert.False(await selesai.Task);
+        Assert.NotEqual(true, await h.BuktiSesiAsync(TimeSpan.Zero, default));
     });
+
+    /// <summary>Halaman sebenar dengan perubahan pengguna sejurus selepas BukaAsync.</summary>
+    private sealed class HalamanDitukar(IHalamanMoeis h, Func<Task> ubah) : IHalamanMoeis
+    {
+        public bool Simulator => h.Simulator;
+        public KeadaanHalaman? Dibuka => h.Dibuka;
+        public Task<bool> SesiSahAsync(CancellationToken ct) => h.SesiSahAsync(ct);
+        public Task<bool?> BuktiSesiAsync(TimeSpan u, CancellationToken ct) => h.BuktiSesiAsync(u, ct);
+        public async Task<HasilBuka> BukaAsync(string k, string t, CancellationToken ct) { var r = await h.BukaAsync(k, t, ct); await ubah(); return r; }
+        public Task<KeadaanHalaman?> BacaAsync(CancellationToken ct) => h.BacaAsync(ct);
+        public Task<bool> UbahAsync(KeadaanHalaman a, IReadOnlyList<Tulisan> t, IReadOnlyList<int> b, CancellationToken ct) => h.UbahAsync(a, t, b, ct);
+        public Task<HasilSimpan> SimpanAsync(KeadaanHalaman j, CancellationToken ct) => h.SimpanAsync(j, ct);
+    }
 
     [Fact]
     public async Task Simulator_TidakMenjawabTanpaSesi_DanTidakMenyimpanNamaTerang()
@@ -300,7 +340,11 @@ public class SepadanIntegrasiTests
         t.ClientSize = t.LogicalToDeviceUnits(new System.Drawing.Size(500, 700));
         foreach (var p in new[] { "utama", "penyelarasan", "moeis", "aktiviti", "tetapan" }) { await Js("pergi('" + p + "')"); await Task.Delay(300); await Tangkap("12-kecil-" + p); }
         Assert.Equal("", await Js("[...document.querySelectorAll('button')].filter(b=>!b.closest('dialog')&&!(b.textContent.trim()||b.getAttribute('aria-label'))).map(b=>b.outerHTML).join()"));
-        await t.Enjin.TutupAsync();
+        // Putus sambungan melepaskan simulator dan memadam datanya.
+        Assert.NotNull(t.Ruang.Sim);
+        await t.SambungAsync(null);
+        Assert.Null(t.Ruang.Sim);
+        Assert.False(File.Exists(Path.Combine(f.Laluan, "simulator.dat")));
         Assert.Equal(PortalDemo.Sambungan, stor.BacaSambungan());
     });
 

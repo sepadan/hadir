@@ -1,5 +1,11 @@
 # HADIR Desktop — Progress (iteration 2 / Phase 1 hardening)
 
+## 2.1.1 (keluaran draf, menggantikan 2.1.0) — 28 Disember 2026
+
+- Tiga dapatan Codex pada 2.1.0 dibetulkan: sasaran kelas dan tarikh pada bacaan sebenar, data sebenar dalam simulator, dan sesi tamat yang dipaparkan sebagai sedia.
+- Bacaan ulangan yang kehilangan TELAH DISAHKAN kini menjadi semakan pengurus (pembetulan di portal).
+- `dotnet test`: 1283 lulus, dua larian berturut-turut.
+
 ## 2.1.0 (keluaran draf) — 28 Disember 2026
 
 - Penghantaran MOEIS sebenar dibuka dalam binaan biasa (P65), log masuk idMe automatik daripada 1.0.25, dan kemas kini automatik daripada portal.

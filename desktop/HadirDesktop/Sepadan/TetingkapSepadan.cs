@@ -40,21 +40,22 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
     private DateTime _semakKemas = DateTime.UtcNow;
     private (TawaranKemasKini T, string Fail)? _kemasSedia;
     private bool _kemasSibuk;
-    private SimulatorMoeis? _sim;
-    private PortalDemo? _demo;
+    private readonly RuangUjian _ruang;
     private bool _tutupSebenar, _uiSedia, _beritahuDulang;
     private int _tertunda;
 
     public PengawalEnjin Enjin => _enjin;
     internal WebView2 PaparanUi => _ui;
     internal WebView2 PaparanMoeis => _moeis;
+    internal RuangUjian Ruang => _ruang;
 
     public TetingkapSepadan(StorSepadan? stor = null, bool mulaTersembunyi = false)
     {
         _stor = stor ?? new StorSepadan();
         _mulaTersembunyi = mulaTersembunyi;
         _autostart = new AutostartManager(new RegistryRunKey(), "\"" + Environment.ProcessPath + "\" --dulang", BinaanSepadan.NamaFolder);
-        _enjin = new PengawalEnjin(_stor, BuatPortal, s => new HalamanMoeisWebView2(() => _moeis.CoreWebView2, this, s.Saluran == "ujian", MasukAutoAsync));
+        _ruang = new RuangUjian(_stor.Folder);
+        _enjin = new PengawalEnjin(_stor, s => _ruang.Portal(s, _http), s => new HalamanMoeisWebView2(() => _moeis.CoreWebView2, this, s.Saluran == "ujian", MasukAutoAsync));
         _masuk = new LogMasukMoeis(_akaun, _tetapanIdMe, new PenolakanKredensialStateStore(), new WebView2IdMeLoginDom(() => _moeis.CoreWebView2), this, (j, t) => _enjin.Catat(j, "", t));
         _kemas = new KemasKiniSepadan(_httpKemas, _stor, FolderPasang, VersiAplikasi.Versi);
         _pemasaKemas.Tick += async (_, _) => await KemasAutoAsync();
@@ -173,14 +174,12 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
             : env.CreateWebResourceResponse(null, 404, "Tiada", "");
     }
 
-    private IPelayanSepadan BuatPortal(Sambungan s) =>
-        s.Demo ? new PelayanBersimulator(_demo!, _sim!) : _sim is not null ? new PelayanBersimulator(new PelayanSepadan(_http, s), _sim) : new PelayanSepadan(_http, s);
-
     internal async Task SambungAsync(Sambungan? s)
     {
-        if (s?.Demo == true) _demo ??= new PortalDemo(_stor.Folder);
-        if (s?.Saluran == "ujian" && _sim is null) { _sim = new SimulatorMoeis(_stor.Folder); _sim.Pasang(_moeis.CoreWebView2); }
+        if (s is not null) _ruang.Sediakan(s, _moeis.CoreWebView2);
         await _enjin.PasangAsync(s);
+        // Selepas enjin lama berhenti, supaya ia tidak menulis semula data simulator.
+        if (s?.Saluran != "ujian") _ruang.Lepas();
         BukaMoeis();
     }
 
@@ -214,7 +213,7 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
                 case "semak-sesi": await _enjin.SemakSesiAsync(); break;
                 case "tetapan": SimpanTetapan(a); break;
                 case "susun": Susun(a); break;
-                case "alat" when _sim is not null: Alat(a); break;
+                case "alat" when _ruang.Sim is not null: Alat(a); break;
                 case "kemas-kini" when !BinaanSepadan.Ujian: await KemasKiniAsync(); break;
             }
         }
@@ -236,8 +235,7 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
     private async Task PutuskanAsync()
     {
         await _enjin.PutuskanAsync();
-        _sim?.Kosongkan();
-        _demo?.Kosongkan();
+        _ruang.Lepas();
         // Sesi MOEIS ialah milik sambungan ini; buang kuki supaya PC tidak kekal dilog masuk.
         await _moeis.CoreWebView2.Profile.ClearBrowsingDataAsync();
         _moeis.CoreWebView2.Navigate("about:blank");
@@ -265,11 +263,12 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
 
     private void Alat(Arahan a)
     {
-        if (a.Nama == "tamat") { _sim!.Sesi = false; BukaMoeis(); }
-        if (_demo is null) return;
-        if (a.Nama == "guru") { var k = _demo.GuruHantar(); Kirim(new { jenis = "maklum", teks = k.Length > 0 ? "Guru menghantar kehadiran " + k + "." : "Semua kelas masih dalam giliran." }); _enjin.Segarkan(); }
-        if (a.Nama == "putus") { _demo.Terputus = a.Hidup == true; _enjin.Segarkan(); HantarKeadaan(); }
-        if (a.Nama == "asal") { _demo.Kosongkan(); var sesi = _sim!.Sesi; _sim.Kosongkan(); _sim.Sesi = sesi; _enjin.Segarkan(); }
+        var (sim, demo) = (_ruang.Sim!, _ruang.Demo);
+        if (a.Nama == "tamat") { sim.Sesi = false; BukaMoeis(); }
+        if (demo is null) return;
+        if (a.Nama == "guru") { var k = demo.GuruHantar(); Kirim(new { jenis = "maklum", teks = k.Length > 0 ? "Guru menghantar kehadiran " + k + "." : "Semua kelas masih dalam giliran." }); _enjin.Segarkan(); }
+        if (a.Nama == "putus") { demo.Terputus = a.Hidup == true; _enjin.Segarkan(); HantarKeadaan(); }
+        if (a.Nama == "asal") { demo.Kosongkan(); var sesi = sim.Sesi; sim.Kosongkan(); sim.Sesi = sesi; _enjin.Segarkan(); }
     }
 
     // ---------- log masuk idMe ----------
@@ -370,7 +369,7 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
             aktiviti = _enjin.Aktiviti,
             binaan = new { versi = VersiAplikasi.Versi, ujian = BinaanSepadan.Ujian, sebenar = BinaanSepadan.PenghantaranSebenar },
             idme = new { ada = _akaun.Ada(), auto = _masuk.Automatik },
-            simulator = s?.Saluran == "ujian", putus = _demo?.Terputus == true,
+            simulator = s?.Saluran == "ujian", putus = _ruang.Demo?.Terputus == true,
         });
     }
 

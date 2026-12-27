@@ -23,9 +23,13 @@ Portal SePadan ↔ API ↔ HADIR Desktop ↔ enjin MOEIS ↔ MOEIS KPM. Tiada Ap
 ## Peraturan enjin
 
 - Halaman dibandingkan sebelum bacaan dihantar, selepas balasan, dan dalam skrip yang sama dengan klik Simpan & Sahkan.
+- Tahun, kelas dan tarikh disemak pada setiap bacaan yang digunakan, terhadap tugasan dan terhadap halaman yang baru dibuka. Jika berbeza, tiada panggilan, klik atau laporan berjaya.
 - Selepas klik, tugasan tidak dilepaskan. Halaman dimuat semula; hanya padanan tepat dengan lencana TELAH DISAHKAN dilapor `berjaya`. Selain itu `tersimpan`, yang kemudian dibaca sahaja dan tidak disimpan semula.
 - Laporan ditulis ke cakera (DPAPI) sebelum dihantar, dan dihantar semula sebelum kerja lain.
 - Saluran `ujian` hanya ke simulator. Saluran `sebenar` hanya ke MOEIS KPM dalam binaan yang diluluskan.
+- Simulator dan portal demo (`RuangUjian`) wujud hanya semasa sambungan `ujian`. Datanya dipadam dan pengendalinya dilepaskan apabila sambungan diputuskan atau ditukar kepada `sebenar`.
+- Bacaan ulangan bagi kelas yang tidak lagi TELAH DISAHKAN menjadi semakan pengurus. PC tidak mengesahkannya semula sendiri.
+- Status "Sesi sedia" memerlukan bukti daripada pelayan MOEIS yang berusia paling lama lima minit. Jika halaman lebih lama, alamat yang sama diminta di latar tanpa memuat semula halaman. Tanpa bukti, status ialah "Belum disemak".
 - Aktiviti tidak mengandungi nama murid, token atau mesej ralat mentah.
 
 ## Log masuk idMe
@@ -55,7 +59,7 @@ Portal SePadan ↔ API ↔ HADIR Desktop ↔ enjin MOEIS ↔ MOEIS KPM. Tiada Ap
 
 `dotnet test desktop/HadirDesktop.sln`. Tetapkan `HADIR_PLATFORM` kepada folder repo `sepadan/platform` untuk menjalankan ujian terhadap Worker portal sebenar (D1 dalam memori); tanpanya dua ujian itu dilangkau. `HADIR_TANGKAP=<folder>` menyimpan tangkap layar.
 
-Belum diuji: MOEIS KPM sebenar melalui enjin kontrak 2, portal yang diterbitkan, Windows 10, dan simpanan serentak daripada komputer lain.
+Belum diuji: MOEIS KPM sebenar melalui enjin kontrak 2, termasuk jawapan MOEIS kepada semakan sesi di latar, portal yang diterbitkan, Windows 10, dan simpanan serentak daripada komputer lain.
 
 ## Paparan
 
