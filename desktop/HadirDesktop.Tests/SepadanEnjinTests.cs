@@ -691,6 +691,33 @@ public class SepadanEnjinTests
         await p.TutupAsync();
     }
 
+    /// <summary>Sela pengesahan ialah minimum: dengan portal setiap 5 minit, simpanan dibaca semula pada pusingan pertama selepas selanya cukup.</summary>
+    [Fact]
+    public async Task GelungPenuh_TersimpanDibacaPadaPusinganSelepasSelaMinimum_PortalLimaMinit()
+    {
+        using var d = new Dunia();
+        var jam = new Jam();
+        d.Stor.SimpanTetapan(new() { EnjinHidup = true, SelangSaat = 300 });
+        d.Portal.Hanya = K1;
+        d.Halaman.SelepasSimpan = () => d.Halaman.BukaGagal = () => true;
+        List<double> cuba = [];
+        d.Portal.Sebelum = n => { if (n == "lepas:halaman-tidak-sedia") cuba.Add(jam.Lalu.TotalMinutes); };
+        using var p = new PengawalEnjin(d.Stor, _ => d.Portal, _ => d.Halaman, jam);
+        var siap = new TaskCompletionSource();
+        p.Tunggu = async (t, ct) =>
+        {
+            if (t < TimeSpan.FromSeconds(30)) return; // penantian dalam pengesahan, bukan antara pusingan
+            if (jam.Lalu >= TimeSpan.FromMinutes(55)) { siap.TrySetResult(); await Task.Delay(Timeout.Infinite, ct); }
+            Assert.Equal(KeadaanEnjin.Separa, p.Gambaran.Enjin);
+            jam.Lalu += t;
+        };
+        await p.PasangAsync(PortalDemo.Sambungan);
+        await siap.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal([5, 10, 15, 25, 40, 55], cuba);
+        Assert.Equal(1, d.H(K1).Simpanan);
+        await p.TutupAsync();
+    }
+
     /// <summary>Selepas PC dihidupkan: sesi tamat, log masuk sendiri, dan pengguna dipanggil hanya apabila aplikasi tidak lagi boleh mencuba.</summary>
     [Fact]
     public async Task SesiTamat_LogMasukSendiri_PenggunaDipanggilHanyaJikaPerlu()
