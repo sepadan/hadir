@@ -113,6 +113,7 @@ public static class IdMeLoginFlow
                 "Kredensial idMe tidak lengkap; log masuk automatik dibatalkan.", "kredensial-tidak-lengkap");
         }
 
+        ct.ThrowIfCancellationRequested();
         // 1. Navigate to the idMe login page.
         await dom.NavigasiLoginIdMe();
         ct.ThrowIfCancellationRequested();
@@ -158,6 +159,7 @@ public static class IdMeLoginFlow
                 "halaman-masuk-tidak-jelas");
         }
 
+        ct.ThrowIfCancellationRequested();
         // 4. Fill IC (user) ONLY — idMe needs it first to show the phrase.
         var isiIc = await dom.IsiPenggunaIdMe(pengguna);
         if (!isiIc.Ok)
@@ -167,6 +169,7 @@ public static class IdMeLoginFlow
                 "medan-ic-tiada");
         }
 
+        ct.ThrowIfCancellationRequested();
         // 5. Advance to the phrase/verification page (a NORMAL step).
         var lanjut = await dom.LanjutkanPengesahan();
         if (!lanjut.Ok)
@@ -176,6 +179,7 @@ public static class IdMeLoginFlow
                 "lanjut-pengesahan-gagal");
         }
 
+        ct.ThrowIfCancellationRequested();
         // 6-7. Phrase decision — three honest statuses (never confuse
         //      "unreadable" with "mismatch"):
         //        unreadable + opt-in OFF -> 'kunci-tiada' ABORT (owner chose manual)
@@ -201,6 +205,8 @@ public static class IdMeLoginFlow
                 "kunci-tidak-padan");
         }
 
+        // Selepas keputusan frasa, supaya amaran frasa tidak padan tidak hilang apabila suis dimatikan.
+        ct.ThrowIfCancellationRequested();
         // 8. Tick the security checkbox (reveals the hidden password field) —
         //    a NORMAL step, not "needs human".
         var kotakDitanda = await dom.TandakanKunciKeselamatan();
@@ -211,6 +217,7 @@ public static class IdMeLoginFlow
                 "kotak-pengesahan-gagal");
         }
 
+        ct.ThrowIfCancellationRequested();
         // 9. Fill password — ONLY now (phrase matched + checkbox ticked).
         var isiKataLaluan = await dom.IsiKataLaluanIdMe(kataLaluan);
         if (!isiKataLaluan.Ok)
@@ -220,7 +227,8 @@ public static class IdMeLoginFlow
                 "medan-kata-laluan-tiada");
         }
 
-        // 10. Submit ("Daftar Masuk").
+        // 10. Submit ("Daftar Masuk"). Titik terakhir untuk berhenti: selepas ini hasilnya mesti dibaca supaya penolakan dikira.
+        ct.ThrowIfCancellationRequested();
         var hantar = await dom.HantarBorangLogMasuk();
         if (!hantar.Ok)
         {
@@ -317,6 +325,17 @@ public static class IdMeLoginFlow
         var ok = Buat("sesi-sah", false, "Log masuk idMe automatik berjaya.", "sesi-sah");
         ok.SesiSah = true;
         return ok;
+    }
+
+    /// <summary>
+    /// Pengguna sudah log masuk sendiri dan berada di papan pemuka idMe: teruskan ke MOEIS sahaja.
+    /// Tiada kredensial dibaca atau ditaip. Benar hanya jika halaman kehadiran MOEIS terbukti.
+    /// </summary>
+    public static async Task<bool> HandoffSahajaAsync(IIdMeLoginDom dom, CancellationToken ct = default)
+    {
+        if (await HandoffMoeisAsync(dom, ct) != null) return false;
+        var sesi = await dom.SahkanSesiSelepasLogin();
+        return sesi.Status == "sesi-sah" && sesi.Hos == IdMeLoginSafety.HOS_MOEIS_SAH;
     }
 
     /// <summary>

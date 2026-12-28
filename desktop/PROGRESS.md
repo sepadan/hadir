@@ -1,5 +1,67 @@
 # HADIR Desktop — Progress (iteration 2 / Phase 1 hardening)
 
+## 2.1.7 (keluaran draf, menggantikan 2.1.6) — 28 Disember 2026
+
+- Dapatan Codex pada 2.1.6: suis yang dimatikan semasa IC diisi atau frasa dibaca masih membenarkan satu langkah lagi. Pembatalan kini turut disemak sebelum meneruskan ke halaman pengesahan dan sebelum kotak frasa ditanda.
+- Dua sela lain ditutup: suis dimatikan sebaik sebelum cubaan bermula, dan pembatalan sebelum halaman idMe dibuka.
+- Ujian menahan setiap operasi halaman, mematikan suis, kemudian memastikan tiada langkah baharu. Penolakan selepas borang dihantar tetap dikira.
+
+## 2.1.6 (draf, digantikan) — 28 Disember 2026
+
+- Maklum balas Owner: dialog **Akaun idMe** lama memotong tulisan, dan pilihan mematikan log masuk automatik tidak dapat dikenali.
+- Suis **Log masuk automatik** kini berada pada halaman **MOEIS** dan **Tetapan**. Ia berkuat kuasa serta-merta dan menghentikan cubaan yang sedang berjalan sebelum langkah seterusnya. Selepas **Daftar Masuk** ditekan, hasilnya tetap dibaca supaya penolakan dikira.
+- Borang akaun baharu mempunyai tiga medan dan pilihan frasa sahaja. Pilihan 1.0.x (hantar automatik, masa aktif, had penolakan) dibuang daripada borang kerana 2.x tidak menggunakannya; nilainya dalam `idme-login.json` dikekalkan.
+- **Padam akaun** meminta pengesahan dan mematikan suis.
+
+## 2.1.5 (draf, digantikan) — 28 Disember 2026
+
+- Dapatan Codex pada 2.1.4: kelas yang sudah disimpan tetapi gagal disahkan dua kali dilangkau, lalu pusingan ketiga dipaparkan sebagai siap. Kini ia kekal **Separa** sehingga disahkan atau diserah kepada pengurus.
+- Kelas itu dibaca semula selepas 2, 5, 10, kemudian setiap 15 minit, atau serta-merta melalui **Selaras sekarang**. Simpan tidak ditekan lagi.
+- `dotnet test`: 1309 lulus, dua larian penuh berturut-turut. Ujian baharu gagal pada kod 2.1.4.
+- Pemasangan dan kemas kini automatik tidak diulang; kodnya tidak berubah sejak 2.1.3.
+
+## 2.1.4 (draf, digantikan) — 28 Disember 2026
+
+- Dapatan Codex pada 2.1.3: pusingan yang belum menyelesaikan semua kelas kini dipaparkan sebagai "Sebahagian kelas tertangguh" dengan bilangannya. Masa penyelarasan terakhir tidak bergerak.
+- MOEIS dicuba semula pada masa yang dipaparkan walaupun portal disemak setiap 5 minit.
+- `BACA-SAYA.md` meminta semakan SHA-256 sebelum mengekstrak dan berhenti jika fail atau penerbit tidak dapat disahkan.
+- `dotnet test`: 1304 lulus dalam empat larian penuh berturut-turut. Dua larian sebelumnya masing-masing gagal pada satu ujian susun atur panel 1.0.x (`PanelFungsiTests`, `ButangAutohadirTests`); punca belum ditemui.
+- Pemasangan dan kemas kini automatik tidak diulang; kodnya tidak berubah sejak 2.1.3.
+
+## 2.1.3 (draf, digantikan) — 28 Disember 2026
+
+- MOEIS ditutup: mesej yang diminta Owner, sela cubaan 2 hingga 15 minit, tiada log masuk berulang, tiada tugasan hilang.
+- Gangguan di tengah pusingan (senario tambahan Codex) menghentikan pusingan dan tidak lagi mengemas kini masa penyelarasan terakhir.
+- Mula bersama Windows dihidupkan sekali selepas sambungan pertama; pilihan pengguna dikekalkan.
+- Semakan kemas kini yang gagal dicuba semula selepas 15 minit, bukan enam jam.
+- Ujian baca sahaja diulang 9:13 dan 9:46 pagi: log masuk dan dashboard berjaya, halaman kehadiran masih Error 500.
+- `dotnet test`: 1292 lulus, dua larian berturut-turut.
+- `PASANG.cmd` daripada zip 2.1.3 diuji dalam folder terasing (exe salinan ujian): pemasangan baharu, naik taraf 1.0.25 dan pasang semula semasa aplikasi hidup. Kemas kini automatik 2.1.2 ke 2.1.3 berjaya; exe rosak memulihkan 2.1.2. Data dan tetapan kekal.
+
+## 2.1.2 (draf, digantikan) — 28 Disember 2026
+
+- Baki P2 Codex: semakan sesi yang tamat atau tidak pasti membatalkan bukti lama, termasuk masa halaman dimuat. Semakan manual yang gagal tidak memulihkan "Sesi sedia".
+- Ujian baca sahaja pada MOEIS sebenar: log masuk idMe dan SSO ke dashboard MOEIS berjaya, tetapi halaman kehadiran membalas Error 500 dengan kod HTTP 200. Tiada kelas dibaca dan tiada data dihantar.
+- Pembetulan daripada ujian itu: ralat pelayan MOEIS tidak lagi dilabel sesi tamat.
+- `dotnet test`: 1284 lulus, dua larian berturut-turut.
+
+## 2.1.1 (draf, digantikan) — 28 Disember 2026
+
+- Tiga dapatan Codex pada 2.1.0 dibetulkan: sasaran kelas dan tarikh pada bacaan sebenar, data sebenar dalam simulator, dan sesi tamat yang dipaparkan sebagai sedia.
+- Bacaan ulangan yang kehilangan TELAH DISAHKAN kini menjadi semakan pengurus (pembetulan di portal).
+- `dotnet test`: 1283 lulus, dua larian berturut-turut.
+
+## 2.1.0 (keluaran draf) — 28 Disember 2026
+
+- Penghantaran MOEIS sebenar dibuka dalam binaan biasa (P65), log masuk idMe automatik daripada 1.0.25, dan kemas kini automatik daripada portal.
+- `dotnet test`: 1272 lulus. Kemas kini automatik diuji hujung ke hujung dengan salinan terasing: berjaya dengan tetapan kekal, dan exe rosak dipulihkan.
+
+## 2.0.0 (binaan ujian, belum diedarkan) — 27 Disember 2026
+
+- Sambungan SePadan melalui satu kod API, enjin MOEIS kontrak 2 dan paparan baharu. Lihat `docs/SEPADAN.md`.
+- Penghantaran MOEIS sebenar dimatikan semasa binaan. PC dengan sistem lama kekal pada paparan lama.
+- `dotnet test`: 1267 lulus, dua larian berturut-turut.
+
 ## 1.0.22 — 19 Oktober 2026
 
 - Membuka Tetapan/Akaun idMe tidak lagi mengecilkan tetingkap utama yang dimaksimumkan.

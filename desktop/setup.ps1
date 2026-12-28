@@ -1,5 +1,5 @@
 ﻿# Pasang HadirDesktop ke %LOCALAPPDATA%\HadirDesktop\, cipta pintasan Desktop,
-# tanya autostart (default MATI), dan lancarkan exe sekali. Idempoten.
+# dan lancarkan exe sekali. Idempoten.
 
 $ErrorActionPreference = "Stop"
 
@@ -29,6 +29,17 @@ New-Item -ItemType Directory -Force -Path $installDir | Out-Null
 #      di bawah gagal atau menghasilkan exe separuh tulis. Tiada fail data
 #      disentuh oleh langkah ini.
 $null = Stop-HadirDesktop -ExePath $targetExe -HadMasaSaat 20
+
+# (a0a) Sandarkan exe versi lain supaya pemasangan lama boleh dipulihkan.
+if (Test-Path $targetExe) {
+    $versiLama = Get-VersiExe -ExePath $targetExe
+    if (-not $versiLama) { $versiLama = "tidak-diketahui" }
+    if (-not (Wait-ExeBolehTulis -ExePath $targetExe -HadMasaSaat 15)) { Write-Error "Exe masih terkunci: $targetExe"; exit 3 }
+    if ((Get-FileHash $src).Hash -ne (Get-FileHash $targetExe).Hash) {
+        Copy-Item -Path $targetExe -Destination "$targetExe.bak-$versiLama" -Force
+        Write-Host "Sandaran: $targetExe.bak-$versiLama"
+    }
+}
 
 # (a) Salin exe ke folder pemasangan (idempoten: -Force menulis semula).
 Copy-Item -Path $src -Destination $targetExe -Force
@@ -66,27 +77,14 @@ $lnk.WorkingDirectory = $installDir
 $lnk.Save()
 Write-Host "Pintasan: $shortcut"
 
-# (c) Autostart: tanya hanya jika belum didaftar (idempoten). Default MATI.
-$runKey  = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
-$runName = "HadirDesktop"
-$sedia   = (Get-ItemProperty -Path $runKey -Name $runName -ErrorAction SilentlyContinue).$runName
-
-if ($sedia) {
-    Write-Host "Autostart sudah didaftar: $sedia"
-} else {
-    $jawapan = Read-Host "Daftar untuk mula bersama Windows? (y/n)"
-    if ($jawapan -match '^[yY]') {
-        Set-ItemProperty -Path $runKey -Name $runName -Value "`"$targetExe`""
-        Write-Host "Autostart didaftar."
-    } else {
-        Write-Host "Autostart TIDAK didaftar (default mati)."
-    }
-}
+# (c) Mula bersama Windows (HKCU Run) diuruskan oleh aplikasi: dihidupkan sekali selepas sambungan pertama ke SePadan,
+#     kemudian mengikut Tetapan. Pemasangan semula tidak menimpa pilihan pengguna.
 
 # (d) Lancarkan exe sekali (pelancaran kedua hanya memberi isyarat; aplikasi
 #     ialah satu-tika, jadi idempoten).
 Write-Host "Melancarkan HadirDesktop ..."
-Start-Process -FilePath $targetExe -WorkingDirectory $installDir
+# --sepadan: pakej ini untuk portal SePadan. Pilihan itu diingat, walaupun PC pernah menggunakan sistem lama.
+Start-Process -FilePath $targetExe -ArgumentList "--sepadan" -WorkingDirectory $installDir
 
 Write-Host "Pemasangan siap."
 exit 0

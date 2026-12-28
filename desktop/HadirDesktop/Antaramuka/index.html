@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ms" data-tema="terang">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'self';script-src 'self';img-src 'self'">
+<title>HADIR Desktop</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<svg hidden aria-hidden="true">
+  <symbol id="i-utama" viewBox="0 0 24 24"><path d="M4 11.5 10.6 5.3a2 2 0 0 1 2.8 0L20 11.5V18a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18z"/><path d="M9.5 20.5v-4a2.5 2.5 0 0 1 5 0v4"/></symbol>
+  <symbol id="i-selaras" viewBox="0 0 24 24"><path d="M19.6 10.6A7.8 7.8 0 0 0 5.6 7.8M4.4 13.4a7.8 7.8 0 0 0 14 2.8"/><path d="M5.2 3.8v4.4h4.4M18.8 20.2v-4.4h-4.4"/></symbol>
+  <symbol id="i-moeis" viewBox="0 0 24 24"><path d="M12 3.2 4.5 6v5.6c0 4.4 3 7.7 7.5 9.2 4.5-1.5 7.5-4.8 7.5-9.2V6z"/><path d="M8.6 12l2.4 2.4 4.4-4.8"/></symbol>
+  <symbol id="i-aktiviti" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.4V12l3 2.2"/></symbol>
+  <symbol id="i-tetapan" viewBox="0 0 24 24"><path d="M4 7.5h8M17 7.5h3M4 16.5h3M12 16.5h8"/><circle cx="14.5" cy="7.5" r="2.5"/><circle cx="9.5" cy="16.5" r="2.5"/></symbol>
+  <symbol id="i-pc" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="11.5" rx="2.5"/><path d="M12 16v3.7M8.3 19.8h7.4"/></symbol>
+  <symbol id="i-portal" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M3.5 9h17M7 6.8h.01M9.6 6.8h.01"/></symbol>
+  <symbol id="i-mula" viewBox="0 0 24 24"><path d="M8 5.6v12.8a1 1 0 0 0 1.5.9l10-6.4a1 1 0 0 0 0-1.8l-10-6.4a1 1 0 0 0-1.5.9z"/></symbol>
+  <symbol id="i-jeda" viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.6" height="14" rx="1.4"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.4"/></symbol>
+  <symbol id="i-tanya" viewBox="0 0 24 24"><path d="M9 9.2a3 3 0 1 1 4.6 2.5c-1 .7-1.6 1.2-1.6 2.5M12 17.6v.01"/></symbol>
+  <symbol id="i-tutup" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+  <symbol id="i-betul" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.4l2.6 2.6 5-5.6"/></symbol>
+  <symbol id="i-amaran" viewBox="0 0 24 24"><path d="M10.4 4.9 3.6 17a1.8 1.8 0 0 0 1.6 2.7h13.6a1.8 1.8 0 0 0 1.6-2.7L13.6 4.9a1.8 1.8 0 0 0-3.2 0zM12 9.4v4M12 16.4v.01"/></symbol>
+  <symbol id="i-gagal" viewBox="0 0 24 24"><path d="M8.5 3.5h7l5 5v7l-5 5h-7l-5-5v-7zM12 8v4.8M12 16v.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" stroke-dasharray="3 2.6"/><path d="M12 11.4v4M12 8.4v.01"/></symbol>
+</svg>
+<aside id="nav" aria-label="Menu utama">
+  <div class="jenama"><img src="lencana.png" alt="" width="42" height="35"><div><b><i>S</i>e<i>P</i>adan</b><span>HADIR Desktop</span></div></div>
+  <nav></nav>
+  <p class="versi" id="versi"></p>
+</aside>
+<main>
+  <div id="jalur" hidden></div>
+  <header><h1 id="tajuk"></h1><button class="ikon" id="tanya" aria-label="Bantuan" aria-expanded="false" aria-controls="bantuan"><svg><use href="#i-tanya"/></svg></button></header>
+  <section id="bantuan" hidden tabindex="-1"></section>
+  <div id="isi" tabindex="-1"></div>
+</main>
+<dialog id="sahkan"><form method="dialog"><h2></h2><p></p><div class="butang"><button value="tidak">Batal</button><button value="ya" class="utama"></button></div></form></dialog>
+<div id="maklum" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -190,6 +190,14 @@ public sealed class PalsuIdMeLoginDom : IIdMeLoginDom
 
     public KeputusanHandoff Handoff = new(true, "moeispel.moe.gov.my");
 
+    /// <summary>Dipanggil selepas langkah: 0 halaman dibaca, 1 IC dihantar, 2 kotak ditanda, 3 kata laluan diisi.</summary>
+    public Action<int>? SelepasLangkah;
+
+    /// <summary>Operasi bernama ini sudah bermula tetapi belum selesai sehingga tugasan yang dipulangkan tamat.</summary>
+    public Func<string, Task>? Tertunda;
+    private Task Tunda(string operasi) => Tertunda?.Invoke(operasi) ?? Task.CompletedTask;
+    public int LanjutDipanggil;
+
     public int NavigasiDipanggil;
     public int IsiPenggunaDipanggil;
     public string? PenggunaDiterima;
@@ -217,40 +225,50 @@ public sealed class PalsuIdMeLoginDom : IIdMeLoginDom
     public Task<IdMeLoginSafety.AmatanMasuk> AmatiHalamanMasuk()
     {
         AmatiMasukDipanggil++;
+        SelepasLangkah?.Invoke(0);
         return Task.FromResult(Masuk);
     }
 
-    public Task<KeputusanDom> IsiPenggunaIdMe(string pengguna)
+    public async Task<KeputusanDom> IsiPenggunaIdMe(string pengguna)
     {
         IsiPenggunaDipanggil++;
         PenggunaDiterima = pengguna;
-        return Task.FromResult(IsiIc);
+        await Tunda("ic");
+        return IsiIc;
     }
 
-    public Task<KeputusanDom> LanjutkanPengesahan()
+    public async Task<KeputusanDom> LanjutkanPengesahan()
     {
-        return Task.FromResult(Lanjut);
+        LanjutDipanggil++;
+        SelepasLangkah?.Invoke(1);
+        await Tunda("lanjut");
+        return Lanjut;
     }
 
-    public Task<string?> BacaKunciKeselamatan() => Task.FromResult(KunciSebenar);
+    public async Task<string?> BacaKunciKeselamatan() { await Tunda("frasa"); return KunciSebenar; }
 
-    public Task<bool> TandakanKunciKeselamatan()
+    public async Task<bool> TandakanKunciKeselamatan()
     {
         TandakanDipanggil++;
-        return Task.FromResult(Kotak);
+        SelepasLangkah?.Invoke(2);
+        await Tunda("kotak");
+        return Kotak;
     }
 
-    public Task<KeputusanDom> IsiKataLaluanIdMe(string kataLaluan)
+    public async Task<KeputusanDom> IsiKataLaluanIdMe(string kataLaluan)
     {
         IsiKataLaluanDipanggil++;
         KataLaluanDiterima = kataLaluan;
-        return Task.FromResult(IsiPwd);
+        SelepasLangkah?.Invoke(3);
+        await Tunda("kata");
+        return IsiPwd;
     }
 
-    public Task<KeputusanDom> HantarBorangLogMasuk()
+    public async Task<KeputusanDom> HantarBorangLogMasuk()
     {
         HantarDipanggil++;
-        return Task.FromResult(Hantar);
+        await Tunda("hantar");
+        return Hantar;
     }
 
     public Task<IdMeLoginSafety.KeputusanSelepasHantar> SahkanSesiSelepasLogin()
