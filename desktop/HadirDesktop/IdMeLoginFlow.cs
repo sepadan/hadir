@@ -158,6 +158,7 @@ public static class IdMeLoginFlow
                 "halaman-masuk-tidak-jelas");
         }
 
+        ct.ThrowIfCancellationRequested();
         // 4. Fill IC (user) ONLY — idMe needs it first to show the phrase.
         var isiIc = await dom.IsiPenggunaIdMe(pengguna);
         if (!isiIc.Ok)
@@ -176,6 +177,7 @@ public static class IdMeLoginFlow
                 "lanjut-pengesahan-gagal");
         }
 
+        ct.ThrowIfCancellationRequested();
         // 6-7. Phrase decision — three honest statuses (never confuse
         //      "unreadable" with "mismatch"):
         //        unreadable + opt-in OFF -> 'kunci-tiada' ABORT (owner chose manual)
@@ -211,6 +213,7 @@ public static class IdMeLoginFlow
                 "kotak-pengesahan-gagal");
         }
 
+        ct.ThrowIfCancellationRequested();
         // 9. Fill password — ONLY now (phrase matched + checkbox ticked).
         var isiKataLaluan = await dom.IsiKataLaluanIdMe(kataLaluan);
         if (!isiKataLaluan.Ok)
@@ -220,7 +223,8 @@ public static class IdMeLoginFlow
                 "medan-kata-laluan-tiada");
         }
 
-        // 10. Submit ("Daftar Masuk").
+        // 10. Submit ("Daftar Masuk"). Titik terakhir untuk berhenti: selepas ini hasilnya mesti dibaca supaya penolakan dikira.
+        ct.ThrowIfCancellationRequested();
         var hantar = await dom.HantarBorangLogMasuk();
         if (!hantar.Ok)
         {

@@ -20,6 +20,7 @@ public sealed class LogMasukMoeis
     internal static readonly TimeSpan[] Selang = [TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(30)];
     private int _gagal;
     private long _gagalPada;
+    private CancellationTokenSource _henti = new();
 
     public IdMeLoginManager Pengurus { get; }
     /// <summary>Aliran sedang mengawal halaman; navigasinya bukan tindakan pengguna.</summary>
@@ -35,7 +36,7 @@ public sealed class LogMasukMoeis
     {
         _masa = masa ?? TimeProvider.System;
         (_akaun, _tetapan, _dom, _ui, _catat) = (akaun, tetapan, dom, ui, catat);
-        Pengurus = new IdMeLoginManager(akaun.Ada, () => IdMeLoginFlow.JalankanAsync(dom, akaun.Baca(), tetapan.Baca().BenarkanTerusTanpaFrasa),
+        Pengurus = new IdMeLoginManager(akaun.Ada, () => IdMeLoginFlow.JalankanAsync(dom, akaun.Baca(), tetapan.Baca().BenarkanTerusTanpaFrasa, _henti.Token),
             new PenjagaPenolakanKredensial(penolakan.Baca, penolakan.Tulis, () => HadPenolakan));
     }
 
@@ -45,10 +46,13 @@ public sealed class LogMasukMoeis
         if (_perluManusia || !Automatik || Menunggu || !await _satu.WaitAsync(0)) return false;
         try
         {
+            _henti = new();
+            var henti = _henti.Token;
             _catat("info", "Log masuk MOEIS automatik.");
             // Adaptor lama menyentuh CoreWebView2 terus, jadi keseluruhan aliran berjalan pada benang UI.
             var h = await _ui.JalankanAsync(Pengurus.CubaSekaliAsync);
             if (h.Kelas == IdMeLoginSafety.KelasLogin.Berjaya) { _gagal = 0; return true; }
+            if (henti.IsCancellationRequested && h.Kelas == IdMeLoginSafety.KelasLogin.Transient) return false; // dimatikan oleh pengguna
             _gagal++;
             _gagalPada = _masa.GetTimestamp();
             _perluManusia = h.Kelas == IdMeLoginSafety.KelasLogin.PerluManusia;
@@ -67,6 +71,20 @@ public sealed class LogMasukMoeis
         }
         finally { _satu.Release(); }
     }
+
+    /// <summary>Suis pengguna. Mematikannya turut menghentikan cubaan yang sedang berjalan sebelum langkah seterusnya.</summary>
+    public void Hidupkan(bool hidup)
+    {
+        var t = _tetapan.Baca();
+        if (t.LoginAuto == hidup) return;
+        t.LoginAuto = hidup;
+        _tetapan.Simpan(t);
+        if (hidup) Benarkan(); else _henti.Cancel();
+        _catat("info", hidup ? "Log masuk automatik dihidupkan." : "Log masuk automatik dimatikan. Log masuk sendiri apabila sesi MOEIS tamat.");
+    }
+
+    /// <summary>Buang akaun daripada PC ini. Suis turut dimatikan supaya akaun baharu tidak digunakan tanpa pilihan pengguna.</summary>
+    public void PadamAkaun() { Hidupkan(false); _akaun.Padam(); }
 
     /// <summary>Selepas pengguna log masuk sendiri di idMe: buka aplikasi MOEIS untuknya.</summary>
     public async Task<bool> TeruskanAsync()

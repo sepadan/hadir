@@ -1,6 +1,13 @@
 # HADIR Desktop — Progress (iteration 2 / Phase 1 hardening)
 
-## 2.1.5 (keluaran draf, menggantikan 2.1.4) — 28 Disember 2026
+## 2.1.6 (keluaran draf, menggantikan 2.1.5) — 28 Disember 2026
+
+- Maklum balas Owner: dialog **Akaun idMe** lama memotong tulisan, dan pilihan mematikan log masuk automatik tidak dapat dikenali.
+- Suis **Log masuk automatik** kini berada pada halaman **MOEIS** dan **Tetapan**. Ia berkuat kuasa serta-merta dan menghentikan cubaan yang sedang berjalan sebelum langkah seterusnya. Selepas **Daftar Masuk** ditekan, hasilnya tetap dibaca supaya penolakan dikira.
+- Borang akaun baharu mempunyai tiga medan dan pilihan frasa sahaja. Pilihan 1.0.x (hantar automatik, masa aktif, had penolakan) dibuang daripada borang kerana 2.x tidak menggunakannya; nilainya dalam `idme-login.json` dikekalkan.
+- **Padam akaun** meminta pengesahan dan mematikan suis.
+
+## 2.1.5 (draf, digantikan) — 28 Disember 2026
 
 - Dapatan Codex pada 2.1.4: kelas yang sudah disimpan tetapi gagal disahkan dua kali dilangkau, lalu pusingan ketiga dipaparkan sebagai siap. Kini ia kekal **Separa** sehingga disahkan atau diserah kepada pengurus.
 - Kelas itu dibaca semula selepas 2, 5, 10, kemudian setiap 15 minit, atau serta-merta melalui **Selaras sekarang**. Simpan tidak ditekan lagi.

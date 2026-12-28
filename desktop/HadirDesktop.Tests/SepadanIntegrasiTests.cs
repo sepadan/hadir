@@ -350,7 +350,8 @@ public class SepadanIntegrasiTests
         stor.SimpanTetapan(new() { Tema = "terang" });
         var run = new RunPalsu();
         run.Tulis(BinaanSepadan.NamaFolder, "\"C:\\lama\\HadirDesktop.exe\""); // entri 1.0.x tanpa --dulang
-        using var t = new TetingkapSepadan(stor, run: run) { StartPosition = FormStartPosition.Manual, Location = new(-6000, 0), ShowInTaskbar = false };
+        var (akaun, idme) = (new SepadanMasukKemasTests.Akaun(), new SepadanMasukKemasTests.Tetapan(true)); // tidak menyentuh akaun idMe pada PC ini
+        using var t = new TetingkapSepadan(stor, run: run, akaun: akaun, tetapanIdMe: idme) { StartPosition = FormStartPosition.Manual, Location = new(-6000, 0), ShowInTaskbar = false };
         // Ikon dulang disembunyikan: belon ujian tidak boleh muncul sebagai notifikasi Windows pada PC pembangun.
         var dulang = (NotifyIcon)typeof(TetingkapSepadan).GetField("_dulang", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(t)!;
         dulang.Visible = false;
@@ -427,11 +428,49 @@ public class SepadanIntegrasiTests
         await Js("pergi('tetapan')"); await Tangkap("09-tetapan");
         stor.SimpanTetapan(stor.BacaTetapan() with { Tema = "gelap" });
         t.Enjin.Catat("info", "", "Tema ditukar.");
+        // Suis log masuk automatik seperti pada saluran sebenar: hidup, sedang berjalan, mati dan tanpa akaun.
+        // Lukisan dibalut supaya kemas kini keadaan yang tiba di tengah ujian tidak mengembalikan paparan simulator.
+        await Js("(window.asal=lukis,window.ganti=null,lukis=(a,b)=>{k={...k,simulator:false,idme:window.ganti||k.idme,g:{...k.g,sesi:'tamat',enjin:'menungguSesi'}};asal(a,b)},1)");
+        Task Sebenar(string idmeJs) => Js("(window.ganti=" + idmeJs + ",lukis(true),1)");
+        const string suis = "document.querySelector('[aria-label=\"Log masuk automatik\"]')";
+        await Js("pergi('moeis')");
+        await Sebenar("{ada:true,auto:true,cuba:true,berjalan:true}");
+        Assert.Contains("Matikan untuk berhenti", await Js("document.querySelector('#isi').innerText"));
+        Assert.Equal("true", await Js("[...document.querySelectorAll('button')].find(b=>b.textContent==='Log masuk sekarang').disabled"));
+        await Sebenar("{ada:true,auto:true,cuba:true,berjalan:false}");
+        await Tangkap("14-moeis-auto-hidup");
+        await Sebenar("null");
+        await Js(suis + ".click()");
+        await Tunggu(() => Task.FromResult(!idme.T.LoginAuto), "suis mematikan log masuk automatik");
+        Assert.True(akaun.Ada());
+        await Tunggu(async () => await Js("k.idme.auto") == "false", "keadaan mati sampai ke paparan");
+        await Sebenar("null");
+        Assert.DoesNotContain("Log masuk sekarang", await Js("document.querySelector('#isi').innerText"));
+        await Tangkap("15-moeis-auto-mati");
+        await Js("pergi('tetapan')");
+        await Sebenar("null");
+        await Tangkap("16-tetapan-idme");
+        await Js(suis + ".click()");
+        await Tunggu(() => Task.FromResult(idme.T.LoginAuto), "suis menghidupkan semula");
+        await Tunggu(async () => await Js("k.idme.auto") == "true", "keadaan hidup sampai ke paparan");
+        await Sebenar("null");
+        await Klik("Padam akaun");
+        Assert.True(akaun.Ada()); // menunggu pengesahan
+        await Js("document.querySelector('#sahkan [value=ya]').click()");
+        await Tunggu(() => Task.FromResult(!akaun.Ada() && !idme.T.LoginAuto), "akaun dipadam dan suis dimatikan");
+        await Tunggu(async () => await Js("k.idme.ada") == "false", "tiada akaun sampai ke paparan");
+        await Js("pergi('moeis')");
+        await Sebenar("null");
+        Assert.Equal("true", await Js(suis + ".disabled"));
+        await Tangkap("17-moeis-tiada-akaun");
+        await Js("(lukis=window.asal,1)");
+        t.Enjin.Catat("info", "", "Kembali kepada simulator.");
         await Js("pergi('utama')"); await Tunggu(async () => await Js("document.documentElement.dataset.tema") == "gelap", "tema gelap");
         await Tangkap("10-utama-gelap");
         await Js("pergi('penyelarasan')"); await Tangkap("11-penyelarasan-gelap");
         t.ClientSize = t.LogicalToDeviceUnits(new System.Drawing.Size(500, 700));
         foreach (var p in new[] { "utama", "penyelarasan", "moeis", "aktiviti", "tetapan" }) { await Js("pergi('" + p + "')"); await Task.Delay(300); await Tangkap("12-kecil-" + p); }
+        await Js("pergi('moeis')"); await Js("(k={...k,simulator:false,idme:{ada:true,auto:true,cuba:true},g:{...k.g,sesi:'tamat'}},lukis(true),1)"); await Tangkap("18-kecil-moeis-auto");
         Assert.Equal("", await Js("[...document.querySelectorAll('button')].filter(b=>!b.closest('dialog')&&!(b.textContent.trim()||b.getAttribute('aria-label'))).map(b=>b.outerHTML).join()"));
         // Putus sambungan melepaskan simulator dan memadam datanya.
         Assert.NotNull(t.Ruang.Sim);

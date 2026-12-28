@@ -14,19 +14,20 @@ public sealed class SepadanMasukKemasTests : IDisposable
     public SepadanMasukKemasTests() => Directory.CreateDirectory(_f);
     public void Dispose() => Directory.Delete(_f, true);
 
-    private sealed class Akaun : IKredensialIdMeStore
+    internal sealed class Akaun : IKredensialIdMeStore
     {
         public KredensialIdMe? K = new() { Pengguna = "REKAAN", KataLaluan = "RAHSIA-REKAAN", KunciKeselamatan = "BUNGA RAYA" };
-        public void Simpan(string a, string b, string c) => throw new NotSupportedException();
+        public void Simpan(string a, string b, string c) => K = new() { Pengguna = a, KataLaluan = b, KunciKeselamatan = c };
         public KredensialIdMe? Baca() => K;
         public bool Ada() => K is not null;
         public void Padam() => K = null;
-        public KredensialStatus Status() => new() { Ada = Ada() };
+        public KredensialStatus Status() => new() { Ada = Ada(), PenggunaSamar = Ada() ? "8***" : "" };
     }
-    private sealed class Tetapan(bool auto) : IIdMeLoginSettingsStore
+    internal sealed class Tetapan(bool auto) : IIdMeLoginSettingsStore
     {
-        public IdMeLoginTetapan Baca() => new() { LoginAuto = auto };
-        public void Simpan(IdMeLoginTetapan t) => throw new NotSupportedException();
+        public IdMeLoginTetapan T = new() { LoginAuto = auto, HantarAuto = true, WaktuAktifMula = "07:15" };
+        public IdMeLoginTetapan Baca() => T with { };
+        public void Simpan(IdMeLoginTetapan t) => T = t;
     }
     private readonly List<string> _catat = [];
     private sealed class Jam : TimeProvider
@@ -49,6 +50,111 @@ public sealed class SepadanMasukKemasTests : IDisposable
         Assert.Equal(1, dom.IsiPenggunaDipanggil);
         Assert.DoesNotContain(_catat, t => t.Contains("REKAAN"));
     }
+
+    [Fact]
+    public async Task LogMasuk_Dimatikan_BerhentiSertaMerta_TetapanLainDanAkaunKekal()
+    {
+        var (akaun, tetapan, dom) = (new Akaun(), new Tetapan(true), new PalsuIdMeLoginDom());
+        LogMasukMoeis Baru() => new(akaun, tetapan, new PenolakanKredensialStateStore(Path.Combine(_f, "tolak.json")), dom, MarshalUiTerus.Contoh, (_, t) => _catat.Add(t));
+        var m = Baru();
+        m.Hidupkan(false);
+        Assert.False(m.AkanCuba);
+        Assert.False(await m.CubaAsync());
+        Assert.False(await Baru().CubaAsync()); // aplikasi dibuka semula
+        Assert.Equal(0, dom.NavigasiDipanggil);
+        Assert.True(akaun.Ada());
+        Assert.Equal((true, "07:15"), (tetapan.T.HantarAuto, tetapan.T.WaktuAktifMula));
+        m.Hidupkan(true);
+        Assert.True(await m.CubaAsync());
+        m.PadamAkaun();
+        Assert.Equal((false, false), (akaun.Ada(), tetapan.T.LoginAuto));
+    }
+
+    /// <summary>Suis dimatikan semasa halaman idMe sedang diisi: kata laluan tidak ditaip dan ia tidak dikira gagal.</summary>
+    [Fact]
+    public async Task LogMasuk_DimatikanDiTengahCubaan_TidakMenaipKataLaluan()
+    {
+        var dom = new PalsuIdMeLoginDom();
+        var ui = new UiTertahan();
+        var tetapan = new Tetapan(true);
+        var m = new LogMasukMoeis(new Akaun(), tetapan, new PenolakanKredensialStateStore(Path.Combine(_f, "tolak.json")), dom, ui, (_, t) => _catat.Add(t));
+        var cuba = m.CubaAsync();
+        Assert.True(m.Berjalan);
+        m.Hidupkan(false);
+        ui.Lepas.SetResult();
+        Assert.False(await cuba);
+        Assert.Equal((0, 0, 0), (dom.IsiPenggunaDipanggil, dom.IsiKataLaluanDipanggil, dom.HantarDipanggil));
+        Assert.DoesNotContain(_catat, t => t.Contains("belum berjaya"));
+        m.Hidupkan(true);
+        Assert.True(await m.CubaAsync()); // tiada sela gagal yang tertinggal
+    }
+    private sealed class UiTertahan : IMarshalUi
+    {
+        public readonly TaskCompletionSource Lepas = new();
+        public async Task<T> JalankanAsync<T>(Func<Task<T>> kerja) { await Lepas.Task; return await kerja(); }
+    }
+
+    /// <summary>Setiap titik berhenti dalam aliran: selepas IC, selepas frasa, dan sebelum Daftar Masuk.</summary>
+    [Theory]
+    [InlineData(0, 0, 0, 0, 0)] [InlineData(1, 1, 0, 0, 0)] [InlineData(2, 1, 1, 0, 0)] [InlineData(3, 1, 1, 1, 0)]
+    public async Task AliranIdMe_Dibatalkan_TidakMeneruskanLangkahBerikut(int langkah, int ic, int kotak, int kata, int hantar)
+    {
+        var dom = new PalsuIdMeLoginDom();
+        using var c = new CancellationTokenSource();
+        dom.SelepasLangkah = n => { if (n == langkah) c.Cancel(); };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => IdMeLoginFlow.JalankanAsync(dom, new Akaun().K, false, c.Token));
+        Assert.Equal((ic, kotak, kata, hantar), (dom.IsiPenggunaDipanggil, dom.TandakanDipanggil, dom.IsiKataLaluanDipanggil, dom.HantarDipanggil));
+    }
+
+    // ---------- borang akaun ----------
+
+    private static Task Sta(Action a)
+    {
+        var s = new TaskCompletionSource();
+        var t = new Thread(() => { try { a(); s.SetResult(); } catch (Exception e) { s.SetException(e); } });
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        return s.Task;
+    }
+
+    [Theory] [InlineData(true, true)] [InlineData(false, false)]
+    public Task BorangAkaun_TulisanTidakTerpotong_DanSimpanMengikutPeraturan(bool gelap, bool ada) => Sta(() =>
+    {
+        var (akaun, tetapan) = (new Akaun(), new Tetapan(false));
+        if (!ada) akaun.K = null;
+        using var d = new AkaunIdMeDialog(akaun, tetapan, gelap) { StartPosition = System.Windows.Forms.FormStartPosition.Manual, Location = new(-6000, 0) };
+        d.Show();
+        System.Windows.Forms.Application.DoEvents();
+        static IEnumerable<System.Windows.Forms.Control> Semua(System.Windows.Forms.Control c) => c.Controls.Cast<System.Windows.Forms.Control>().SelectMany(x => Semua(x).Prepend(x));
+        foreach (var c in Semua(d).Where(c => c is System.Windows.Forms.Label or System.Windows.Forms.ButtonBase))
+        {
+            var perlu = c.GetPreferredSize(new(c.Width, 0));
+            Assert.True(c.Width >= perlu.Width && c.Height >= perlu.Height, c.Text + " terpotong: " + c.Size + " perlu " + perlu);
+            Assert.True(d.ClientRectangle.Contains(d.RectangleToClient(c.Parent!.RectangleToScreen(c.Bounds))), c.Text + " di luar borang " + d.ClientSize);
+        }
+        var tinggi = d.ClientSize.Height;
+        d.Mesej.Text = new string('x', 30) + " " + new string('y', 60) + " " + new string('z', 60); // mesej panjang membesarkan borang
+        System.Windows.Forms.Application.DoEvents();
+        Assert.True(d.ClientSize.Height > tinggi && d.ClientRectangle.Contains(d.RectangleToClient(d.Simpan.Parent!.RectangleToScreen(d.Simpan.Bounds))));
+        d.Mesej.Text = "";
+        System.Windows.Forms.Application.DoEvents();
+        Assert.Equal(tinggi, d.ClientSize.Height);
+        if (Environment.GetEnvironmentVariable("HADIR_TANGKAP") is { } folder)
+        { using var b = new System.Drawing.Bitmap(d.Width, d.Height); d.DrawToBitmap(b, new(0, 0, d.Width, d.Height)); b.Save(Path.Combine(folder, "akaun-" + (gelap ? "gelap" : "cerah") + ".png")); }
+
+        d.TanpaFrasa.Checked = true;
+        Assert.Equal(ada, d.SimpanAkaun()); // kosong: sah hanya jika akaun sudah ada
+        Assert.Equal(ada, tetapan.T.BenarkanTerusTanpaFrasa);
+        Assert.Equal(ada ? "REKAAN" : null, akaun.K?.Pengguna);
+        d.Pengguna.Text = "BAHARU";
+        Assert.False(d.SimpanAkaun());
+        Assert.NotEqual("", d.Mesej.Text);
+        (d.KataLaluan.Text, d.Frasa.Text) = ("K-REKAAN", "F-REKAAN");
+        Assert.True(d.SimpanAkaun());
+        Assert.Equal(("BAHARU", "K-REKAAN", "F-REKAAN"), (akaun.K!.Pengguna, akaun.K.KataLaluan, akaun.K.KunciKeselamatan));
+        Assert.Equal(("", ""), (d.KataLaluan.Text, d.Frasa.Text));
+        Assert.False(tetapan.T.LoginAuto); // menyimpan akaun tidak menghidupkan suis
+    });
 
     [Fact]
     public async Task LogMasuk_BerhentiPadaCaptcha_SehinggaDibenarkan()

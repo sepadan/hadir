@@ -190,6 +190,9 @@ public sealed class PalsuIdMeLoginDom : IIdMeLoginDom
 
     public KeputusanHandoff Handoff = new(true, "moeispel.moe.gov.my");
 
+    /// <summary>Dipanggil selepas langkah: 0 halaman dibaca, 1 IC dihantar, 2 kotak ditanda, 3 kata laluan diisi.</summary>
+    public Action<int>? SelepasLangkah;
+
     public int NavigasiDipanggil;
     public int IsiPenggunaDipanggil;
     public string? PenggunaDiterima;
@@ -217,6 +220,7 @@ public sealed class PalsuIdMeLoginDom : IIdMeLoginDom
     public Task<IdMeLoginSafety.AmatanMasuk> AmatiHalamanMasuk()
     {
         AmatiMasukDipanggil++;
+        SelepasLangkah?.Invoke(0);
         return Task.FromResult(Masuk);
     }
 
@@ -229,6 +233,7 @@ public sealed class PalsuIdMeLoginDom : IIdMeLoginDom
 
     public Task<KeputusanDom> LanjutkanPengesahan()
     {
+        SelepasLangkah?.Invoke(1);
         return Task.FromResult(Lanjut);
     }
 
@@ -237,6 +242,7 @@ public sealed class PalsuIdMeLoginDom : IIdMeLoginDom
     public Task<bool> TandakanKunciKeselamatan()
     {
         TandakanDipanggil++;
+        SelepasLangkah?.Invoke(2);
         return Task.FromResult(Kotak);
     }
 
@@ -244,6 +250,7 @@ public sealed class PalsuIdMeLoginDom : IIdMeLoginDom
     {
         IsiKataLaluanDipanggil++;
         KataLaluanDiterima = kataLaluan;
+        SelepasLangkah?.Invoke(3);
         return Task.FromResult(IsiPwd);
     }
 

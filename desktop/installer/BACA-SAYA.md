@@ -17,7 +17,7 @@ Pemasangan lama digantikan dan disandarkan sebagai `HadirDesktop.exe.bak-<versi>
 
 1. Di portal: **HADIR** > **Sambungan Desktop** > isi nama PC > **Jana kod API** > **Salin kod API**. Kod sah 15 minit dan sekali guna.
 2. Di aplikasi: tampal kod dan tekan **Sambung**. Semak nama sekolah.
-3. Menu **MOEIS**: tekan **Akaun idMe**, isi akaun dan hidupkan log masuk automatik.
+3. Menu **MOEIS**: tekan **Isi akaun idMe**, simpan akaun, kemudian hidupkan suis **Log masuk automatik**. Matikan suis itu pada bila-bila masa untuk berhenti.
 4. Menu **Utama**: tekan **Mula**.
 
 ## Selepas itu

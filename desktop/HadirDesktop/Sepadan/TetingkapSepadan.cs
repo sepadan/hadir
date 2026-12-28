@@ -31,8 +31,8 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
     private readonly ToolStripMenuItem _menuEnjin = new("Mula");
     private readonly bool _mulaTersembunyi;
     private static readonly string FolderPasang = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), BinaanSepadan.NamaFolder);
-    private readonly DpapiKredensialIdMeStore _akaun = new();
-    private readonly JsonIdMeLoginSettingsStore _tetapanIdMe = new();
+    private readonly IKredensialIdMeStore _akaun;
+    private readonly IIdMeLoginSettingsStore _tetapanIdMe;
     private readonly LogMasukMoeis _masuk;
     private readonly HttpClient _httpKemas = new() { Timeout = TimeSpan.FromMinutes(10) };
     private readonly KemasKiniSepadan _kemas;
@@ -52,8 +52,12 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
     private readonly bool _uruskanAutostart;
 
     /// <param name="run">Ujian sahaja: pengganti kunci Run Windows.</param>
-    public TetingkapSepadan(StorSepadan? stor = null, bool mulaTersembunyi = false, IRegistryRunKey? run = null)
+    /// <param name="akaun">Ujian sahaja: pengganti akaun idMe pada PC.</param>
+    /// <param name="tetapanIdMe">Ujian sahaja: pengganti tetapan idMe pada PC.</param>
+    public TetingkapSepadan(StorSepadan? stor = null, bool mulaTersembunyi = false, IRegistryRunKey? run = null, IKredensialIdMeStore? akaun = null, IIdMeLoginSettingsStore? tetapanIdMe = null)
     {
+        _akaun = akaun ?? new DpapiKredensialIdMeStore();
+        _tetapanIdMe = tetapanIdMe ?? new JsonIdMeLoginSettingsStore();
         _stor = stor ?? new StorSepadan();
         _mulaTersembunyi = mulaTersembunyi;
         _autostart = new AutostartManager(run ?? new RegistryRunKey(), "\"" + Environment.ProcessPath + "\" --dulang", BinaanSepadan.NamaFolder);
@@ -239,6 +243,8 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
                 case "selaras": _enjin.SelarasSekarang(); break;
                 case "buka-moeis": if (_enjin.Gambaran.Enjin != KeadaanEnjin.Menyelaras) BukaMoeis(); break;
                 case "akaun-idme" when !BinaanSepadan.Ujian: BukaAkaunIdMe(); break;
+                case "idme-auto": _masuk.Hidupkan(a.Hidup == true && _akaun.Ada()); _enjin.Segarkan(); HantarKeadaan(); break;
+                case "padam-akaun" when !BinaanSepadan.Ujian: _masuk.PadamAkaun(); HantarKeadaan(); break;
                 case "masuk-auto": _masuk.Benarkan(); _masuk.Pengurus.CubaLagi(); if (await MasukAutoAsync()) await _enjin.SemakSesiAsync(); break;
                 case "semak-sesi": await _enjin.SemakSesiAsync(); break;
                 case "tetapan": SimpanTetapan(a); break;
@@ -305,8 +311,11 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
     // ---------- log masuk idMe ----------
 
     /// <summary>Dipanggil oleh enjin apabila ada kelas menunggu dan sesi tamat. Tidak mengganggu pengguna yang sedang menaip di idMe.</summary>
-    private Task<bool> MasukAutoAsync() =>
-        JalankanAsync(async () => !(_moeis.Left >= 0 && _moeis.ContainsFocus && HosIdMe(_moeis.CoreWebView2.Source)) && await _masuk.CubaAsync());
+    private Task<bool> MasukAutoAsync() => JalankanAsync(async () =>
+    {
+        try { return !(_moeis.Left >= 0 && _moeis.ContainsFocus && HosIdMe(_moeis.CoreWebView2.Source)) && await _masuk.CubaAsync(); }
+        finally { HantarKeadaan(); }
+    });
 
     private async Task SelepasNavigasiAsync()
     {
@@ -320,9 +329,10 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
 
     private void BukaAkaunIdMe()
     {
-        using var d = new IdMeSettingsDialog(_akaun, _tetapanIdMe, _masuk.Pengurus);
-        d.ShowDialog(this);
+        using var d = new AkaunIdMeDialog(_akaun, _tetapanIdMe, Gelap());
+        if (d.ShowDialog(this) != DialogResult.OK) return;
         _masuk.Benarkan();
+        _masuk.Pengurus.CubaLagi();
         _enjin.Segarkan();
         HantarKeadaan();
     }
@@ -399,7 +409,7 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
             tetapan = new { t.Tema, t.SelangSaat, t.BacaSemulaMinit, t.KemasKiniAuto, autostart = _autostart.Ada() },
             aktiviti = _enjin.Aktiviti,
             binaan = new { versi = VersiAplikasi.Versi, ujian = BinaanSepadan.Ujian, sebenar = BinaanSepadan.PenghantaranSebenar },
-            idme = new { ada = _akaun.Ada(), auto = _masuk.Automatik, cuba = _masuk.AkanCuba },
+            idme = new { ada = _akaun.Ada(), auto = _masuk.Automatik, cuba = _masuk.AkanCuba, berjalan = _masuk.Berjalan },
             simulator = s?.Saluran == "ujian", putus = _ruang.Demo?.Terputus == true, tutup = _ruang.Sim?.Tutup == true,
         });
     }
@@ -419,15 +429,25 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
 
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr h, int ciri, ref int nilai, int saiz);
 
-    private void Tema()
+    private bool Gelap()
     {
         var pilih = _stor.BacaTetapan().Tema;
-        var gelap = pilih == "gelap" || (pilih == "sistem" && Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0);
+        return pilih == "gelap" || (pilih == "sistem" && Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0);
+    }
+
+    private void Tema()
+    {
+        var gelap = Gelap();
         var warna = gelap ? Color.FromArgb(0x12, 0x20, 0x1c) : Color.FromArgb(0xee, 0xf5, 0xf1);
         BackColor = _ui.DefaultBackgroundColor = warna;
+        WarnaBingkai(Handle, gelap, warna);
+    }
+
+    internal static void WarnaBingkai(IntPtr h, bool gelap, Color warna)
+    {
         int mod = gelap ? 1 : 0, bar = ColorTranslator.ToWin32(warna);
-        DwmSetWindowAttribute(Handle, 20, ref mod, 4);
-        DwmSetWindowAttribute(Handle, 35, ref bar, 4); // Windows 11; diabaikan pada Windows 10
+        DwmSetWindowAttribute(h, 20, ref mod, 4);
+        DwmSetWindowAttribute(h, 35, ref bar, 4); // Windows 11; diabaikan pada Windows 10
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)

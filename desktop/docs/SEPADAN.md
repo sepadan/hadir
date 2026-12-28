@@ -40,6 +40,8 @@ Portal SePadan ↔ API ↔ HADIR Desktop ↔ enjin MOEIS ↔ MOEIS KPM. Tiada Ap
 
 - Dicuba hanya apabila ada kelas menunggu, sesi tamat, **Akaun idMe** diisi dan log masuk automatik dihidupkan. Akaun yang disimpan oleh 1.0.25 terus digunakan.
 - Kegagalan sementara dicuba semula selepas 2, 5, 15, kemudian setiap 30 minit. Pengguna tidak dipanggil selagi aplikasi masih boleh mencuba sendiri.
+- Suis **Log masuk automatik** berada pada halaman **MOEIS** dan **Tetapan**. Mematikannya turut menghentikan cubaan yang sedang berjalan, kecuali borang sudah dihantar. Kelas kekal dalam giliran sehingga pengguna log masuk sendiri.
+- Kata laluan diisi dalam borang Windows (`AkaunIdMeDialog`), bukan paparan web. Nilai tersimpan tidak dibaca semula ke dalam borang.
 - Berhenti pada OTP, CAPTCHA atau frasa keselamatan yang tidak padan, dan selepas dua penolakan kata laluan.
 - Selepas log masuk sendiri, aplikasi membuka MOEIS daripada papan pemuka idMe.
 

@@ -35,7 +35,7 @@ const cubaLagi=g=>g.moeisCuba?' Cubaan seterusnya selepas '+jam(g.moeisCuba)+'.'
 const HALAMAN={
   utama:['Utama','utama',['Portal SePadan menghantar kehadiran kepada PC ini. PC ini menyimpannya dalam MOEIS dan melaporkan hasilnya.','Jika seseorang menandakan murid terus dalam MOEIS, rekod SePadan mengikut MOEIS.','Mula menghidupkan enjin. Jeda menghentikannya selepas kelas semasa selamat. Selaras sekarang memeriksa semua kelas tanpa menunggu.']],
   penyelarasan:['Penyelarasan','selaras',['Setiap kelas yang diisi hari ini disenaraikan di sini.','Selesai bermaksud halaman MOEIS dimuat semula dan didapati sama.','Belum disahkan bermaksud Simpan sudah ditekan tetapi hasilnya belum dapat dilihat. PC tidak menyimpan kali kedua.','Perlu semakan bermaksud PC tidak pasti dan tidak mengubah apa-apa. Pengurus menyelesaikannya di portal.']],
-  moeis:['MOEIS','moeis',['Log masuk pada halaman rasmi yang dipaparkan. Kata laluan, OTP dan sesi kekal pada PC ini dan tidak dihantar ke SePadan.','Akaun idMe menyimpan log masuk pada PC ini sahaja, disulitkan oleh Windows. Apabila sesi tamat dan ada kelas menunggu, aplikasi log masuk sendiri.','Jika idMe meminta OTP atau menolak kata laluan, enjin berhenti dan meminta anda log masuk.','MOEIS ditutup pada waktu tertentu. Tugasan kekal dalam giliran dan aplikasi mencuba semula setiap 2 hingga 15 minit.']],
+  moeis:['MOEIS','moeis',['Log masuk pada halaman rasmi yang dipaparkan. Kata laluan, OTP dan sesi kekal pada PC ini dan tidak dihantar ke SePadan.','Akaun idMe disimpan pada PC ini sahaja, disulitkan oleh Windows. Apabila Log masuk automatik dihidupkan, aplikasi log masuk sendiri jika sesi tamat dan ada kelas menunggu.','Matikan suis itu untuk berhenti. Kelas kekal dalam giliran sehingga anda log masuk sendiri.','Jika idMe meminta OTP atau menolak kata laluan, enjin berhenti dan meminta anda log masuk.','MOEIS ditutup pada waktu tertentu. Tugasan kekal dalam giliran dan aplikasi mencuba semula setiap 2 hingga 15 minit.']],
   aktiviti:['Aktiviti','aktiviti',['Sejarah sejak aplikasi dibuka. Nama murid tidak direkodkan.']],
   tetapan:['Tetapan','tetapan',['Kod API dijana di portal: HADIR, Sambungan Desktop, Jana kod API. Kod digunakan sekali sahaja dan tamat selepas 15 minit.','Menutup tetingkap tidak menghentikan enjin. Ia terus berjalan pada ikon di sebelah jam Windows.']]
 }
@@ -57,6 +57,13 @@ function sambungan(){
       el('div',{className:'butang'},butang(sibuk?'Menyambung':'Sambung',()=>{const v=kotak.value;if(!v.trim()){ralat='Tampal kod API dahulu.';lukis(true);return}sibuk=true;ralat='';arah('sambung',{kod:v});lukis(true)},{kelas:'utama',mati:sibuk}),
         k.binaan.ujian&&butang('Cuba dengan data rekaan',()=>arah('demo'),{mati:sibuk})),r),
     el('div',{},el('h3',{},'Dapatkan kod'),el('ol',{},...['Buka portal SePadan dan masuk ke HADIR.','Pilih Sambungan Desktop.','Tekan Jana kod API, kemudian Salin kod API.','Tampal di sini dalam masa 15 minit.'].map(t=>el('li',{},t)))))
+}
+const suis=(label,hidup,ubah,mati)=>el('input',{type:'checkbox',role:'switch',className:'suis',checked:hidup,disabled:mati,'aria-label':label,ubah(e){ubah(e.target.checked)}})
+function barisIdme(padam){
+  const i=k.idme,teks=!i.ada?'Isi akaun idMe dahulu untuk menggunakannya.':!i.auto?'Mati. Anda log masuk sendiri pada halaman MOEIS.':i.berjalan?'Sedang log masuk. Matikan untuk berhenti.':!i.cuba?'Berhenti kerana idMe memerlukan anda. Lihat sebabnya dalam Aktiviti.':'Hidup. Aplikasi log masuk sendiri apabila sesi tamat dan ada kelas menunggu.'
+  return el('div',{className:'baris'},el('div',{},el('b',{},'Log masuk automatik'),el('span',{},teks)),
+    el('div',{className:'butang tengah'},padam&&i.ada&&butang('Padam akaun',()=>sahkan('Padam akaun idMe?','Akaun dibuang daripada PC ini dan log masuk automatik dimatikan. Sesi MOEIS yang masih terbuka tidak ditutup.','Padam',()=>arah('padam-akaun')),{kelas:'bahaya'}),
+      butang(i.ada?'Tukar akaun':'Isi akaun idMe',()=>arah('akaun-idme'),{kelas:i.ada?'':'utama'}),suis('Log masuk automatik',i.auto,v=>arah('idme-auto',{hidup:v}),!i.ada)))
 }
 const LUKIS={
   utama(){
@@ -87,8 +94,9 @@ const LUKIS={
   moeis(){
     const g=k.g
     if(!k.sambungan)return [sambungan()]
-    return [el('div',{className:'kad operasi'},el('div',{},el('h2',{},g.moeisTiada?'MOEIS tidak tersedia':SESI[g.sesi][1]),el('p',{className:'redup'},g.moeisTiada?MOEIS_TIADA+cubaLagi(g):k.sambungan.demo?'Ini MOEIS rekaan. Anda boleh menandakan murid sendiri di bawah untuk menguji penyelarasan dua hala.':k.simulator?'Ini MOEIS rekaan. Tanda yang anda buat di sini tidak mengubah rekod kehadiran portal; kelas itu dihantar untuk semakan.':'Halaman rasmi KPM. Kata laluan dan sesi kekal pada PC ini.')),
-      el('div',{className:'butang'},!k.simulator&&k.idme.auto&&g.sesi!=='sedia'&&!g.moeisTiada&&butang('Log masuk automatik',()=>arah('masuk-auto'),{kelas:'utama',ikon:'moeis',mati:g.enjin==='menyelaras'}),!k.simulator&&butang('Akaun idMe',()=>arah('akaun-idme')),butang('Buka semula halaman',()=>arah('buka-moeis'),{ikon:'selaras',mati:g.enjin==='menyelaras'}),butang('Semak sesi',()=>arah('semak-sesi'),{mati:g.enjin==='menyelaras'}))),
+    return [el('div',{className:'kad'},el('div',{className:'operasi'},el('div',{},el('h2',{},g.moeisTiada?'MOEIS tidak tersedia':SESI[g.sesi][1]),el('p',{className:'redup'},g.moeisTiada?MOEIS_TIADA+cubaLagi(g):k.sambungan.demo?'Ini MOEIS rekaan. Anda boleh menandakan murid sendiri di bawah untuk menguji penyelarasan dua hala.':k.simulator?'Ini MOEIS rekaan. Tanda yang anda buat di sini tidak mengubah rekod kehadiran portal; kelas itu dihantar untuk semakan.':'Halaman rasmi KPM. Kata laluan dan sesi kekal pada PC ini.')),
+      el('div',{className:'butang'},!k.simulator&&k.idme.auto&&g.sesi!=='sedia'&&!g.moeisTiada&&butang('Log masuk sekarang',()=>arah('masuk-auto'),{kelas:'utama',ikon:'moeis',mati:g.enjin==='menyelaras'||k.idme.berjalan}),butang('Buka semula halaman',()=>arah('buka-moeis'),{ikon:'selaras',mati:g.enjin==='menyelaras'}),butang('Semak sesi',()=>arah('semak-sesi'),{mati:g.enjin==='menyelaras'}))),
+        !k.simulator&&el('div',{className:'idme'},barisIdme())),
       el('div',{className:'bingkai',id:'bingkai'},'Halaman MOEIS dipaparkan di sini.')]
   },
   aktiviti(){
@@ -101,6 +109,7 @@ const LUKIS={
     return [s?el('div',{className:'kad'},el('h2',{},'API SePadan'),
         baris(s.sekolah,(s.demo?'Data rekaan dalam aplikasi':'Peranti: '+s.peranti)+'. Saluran '+(s.saluran==='sebenar'?'sebenar':'ujian')+'.',cip(API[k.g.api][0]==='ok'?['ok','betul',API[k.g.api][1]]:[API[k.g.api][0],'amaran',API[k.g.api][1]])),
         baris('Putuskan sambungan',s.demo?'Buang data rekaan daripada PC ini.':'Buang token daripada PC ini. Batalkan juga peranti ini di portal.',butang('Putuskan',()=>sahkan('Putuskan sambungan?','PC ini berhenti menghantar kehadiran. Kod API baharu diperlukan untuk menyambung semula.','Putuskan',()=>arah('putuskan')),{kelas:'bahaya'}))):sambungan(),
+      s&&!k.simulator&&el('div',{className:'kad'},el('h2',{},'Akaun idMe'),barisIdme(true)),
       el('div',{className:'kad'},el('h2',{},'Aplikasi'),
         baris('Mula bersama Windows','Aplikasi dibuka pada ikon sebelah jam selepas log masuk Windows.',el('input',{type:'checkbox',role:'switch',className:'suis',checked:t.autostart,'aria-label':'Mula bersama Windows',ubah(e){arah('tetapan',{autostart:e.target.checked})}})),
         baris('Tema','',pilih(t.tema,[['sistem','Ikut Windows'],['terang','Cerah'],['gelap','Gelap']],'tema','Tema')),
