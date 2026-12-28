@@ -4,8 +4,12 @@ Aplikasi ini mengambil kehadiran daripada portal SePadan dan mengisinya dalam MO
 
 ## Pasang
 
-1. Ekstrak fail zip ini ke satu folder.
-2. Klik dua kali `PASANG.cmd`. Jika Windows memberi amaran, tekan **More info**, kemudian **Run anyway**.
+1. Semak fail zip **sebelum mengekstrak**. Buka folder muat turun, taip `cmd` pada bar alamat, tekan Enter, kemudian jalankan:
+   `certutil -hashfile HadirDesktop-Pemasang-<versi>.zip SHA256`
+2. Bandingkan hasilnya dengan SHA-256 di portal: **Tetapan** > **HADIR Desktop** > **Panduan pemasangan**. Jika berbeza, padam fail itu dan jangan pasang.
+3. Ekstrak fail zip ke satu folder dan klik dua kali `PASANG.cmd`.
+
+Fail ini belum mempunyai tandatangan digital penerbit. Jika Windows memberi amaran, atau penerbit atau fail tidak dapat disahkan, berhenti dan maklumkan Owner.
 
 Pemasangan lama digantikan dan disandarkan sebagai `HadirDesktop.exe.bak-<versi>`. Data lama tidak dipadam. PC ini tidak lagi menghantar melalui sistem lama.
 

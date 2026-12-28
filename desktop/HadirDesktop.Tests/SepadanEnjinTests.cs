@@ -448,6 +448,7 @@ public class SepadanEnjinTests
         public TimeSpan Lalu;
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
         public override long GetTimestamp() => Lalu.Ticks;
+        public override DateTimeOffset GetUtcNow() => new DateTimeOffset(2026, 12, 28, 0, 0, 0, TimeSpan.Zero) + Lalu;
     }
 
     /// <summary>Pengawal yang gelungnya sudah dihentikan: pusingan dijalankan satu demi satu oleh ujian.</summary>
@@ -541,11 +542,89 @@ public class SepadanEnjinTests
         var n = 0;
         d.Halaman.BukaGagal = () => ++n == 1;
         await p.SekaliAsync(default);
-        Assert.Equal((KeadaanEnjin.Menunggu, false, (DateTimeOffset?)null), (p.Gambaran.Enjin, p.Gambaran.MoeisTiada, p.Gambaran.SelarasTerakhir));
+        Assert.Equal((KeadaanEnjin.Separa, 1, false, (DateTimeOffset?)null), (p.Gambaran.Enjin, p.Gambaran.Tertangguh, p.Gambaran.MoeisTiada, p.Gambaran.SelarasTerakhir));
         Assert.Equal(3, p.Gambaran.Kelas.Count(k => k.Status == "berjaya"));
         await p.SekaliAsync(default);
+        Assert.Equal((KeadaanEnjin.Menunggu, 0), (p.Gambaran.Enjin, p.Gambaran.Tertangguh));
         Assert.NotNull(p.Gambaran.SelarasTerakhir);
         Assert.All(p.Gambaran.Kelas, k => Assert.Equal("berjaya", k.Status));
+    }
+
+    /// <summary>Setiap laluan keluar tanpa hasil ialah pusingan separa, untuk penghantaran baharu dan ulang baca, walaupun hanya satu kelas ada.</summary>
+    [Theory]
+    [InlineData("tidak-dibuka", false)] [InlineData("kelas-tiada", false)] [InlineData("sasaran-berubah", false)] [InlineData("bacaan-lambat", false)] [InlineData("halaman-berubah", false)]
+    [InlineData("tidak-dibuka", true)] [InlineData("kelas-tiada", true)] [InlineData("sasaran-berubah", true)] [InlineData("bacaan-lambat", true)] [InlineData("halaman-berubah", true)]
+    public async Task BacaanGagal_SesiSah_SatuKelasSahaja_PusinganSepara_PulihSelepasBerjaya(string sebab, bool ulang)
+    {
+        using var d = new Dunia();
+        var jam = new Jam();
+        using var p = await BuatPengawal(d, jam);
+        await p.SekaliAsync(default);
+        var siap = p.Gambaran.SelarasTerakhir;
+        Assert.NotNull(siap);
+        d.Portal.Hanya = K1;
+        if (ulang) p.SelarasSekarang(); else { while (d.Demo.GuruHantar() != K1) { } } // kelas kosong diisi dahulu; semuanya di luar Hanya
+        var h = d.H(K1);
+        var simpanan = h.Simpanan;
+        var n = 0;
+        switch (sebab)
+        {
+            case "tidak-dibuka": d.Halaman.BukaGagal = () => true; break;
+            case "kelas-tiada": d.Halaman.Kelas.Remove(K1); break;
+            case "sasaran-berubah": d.Halaman.SelepasBuka = () => d.Halaman.NamaKelas = "LAIN"; break;
+            case "bacaan-lambat": d.Halaman.SebelumBaca = () => jam.Lalu += EnjinSepadan.HadBacaan + TimeSpan.FromSeconds(1); break;
+            case "halaman-berubah": d.Halaman.SebelumBaca = () => { if (++n == 2) d.Halaman.Tahun = "LAIN"; }; break;
+        }
+        jam.Lalu += TimeSpan.FromMinutes(1);
+        await p.SekaliAsync(default);
+        Assert.Equal((KeadaanEnjin.Separa, 1, false, siap), (p.Gambaran.Enjin, p.Gambaran.Tertangguh, p.Gambaran.MoeisTiada, p.Gambaran.SelarasTerakhir));
+        Assert.Equal(simpanan, h.Simpanan);
+        (d.Halaman.BukaGagal, d.Halaman.SelepasBuka, d.Halaman.SebelumBaca, d.Halaman.Kelas[K1]) = (null, null, null, h);
+        if (ulang) p.SelarasSekarang();
+        await p.SekaliAsync(default);
+        Assert.Equal((KeadaanEnjin.Menunggu, 0), (p.Gambaran.Enjin, p.Gambaran.Tertangguh));
+        Assert.True(p.Gambaran.SelarasTerakhir > siap);
+    }
+
+    /// <summary>Simpan sudah ditekan tetapi muat semula gagal sedangkan sesi sah: belum disahkan, jadi pusingan belum lengkap.</summary>
+    [Fact]
+    public async Task TersimpanBelumDisahkan_PusinganSepara()
+    {
+        using var d = new Dunia();
+        using var p = await BuatPengawal(d, new Jam());
+        d.Portal.Hanya = K1;
+        d.Halaman.SelepasSimpan = () => d.Halaman.BukaGagal = () => true;
+        await p.SekaliAsync(default);
+        Assert.Equal("tersimpan", await d.Status(K1));
+        Assert.Equal((KeadaanEnjin.Separa, 1, (DateTimeOffset?)null), (p.Gambaran.Enjin, p.Gambaran.Tertangguh, p.Gambaran.SelarasTerakhir));
+    }
+
+    /// <summary>Gelung sebenar dengan jam maya: portal setiap 5 minit tidak melewatkan cubaan MOEIS yang dipaparkan.</summary>
+    [Fact]
+    public async Task GelungPenuh_MoeisDicubaTepatPadaMasaDipaparkan_WalaupunSelaPortalLebihPanjang()
+    {
+        using var d = new Dunia();
+        var jam = new Jam();
+        d.Stor.SimpanTetapan(new() { EnjinHidup = true, SelangSaat = 300 });
+        d.Halaman.PelayanRosak = true;
+        List<double> cuba = [], papar = [], sela = [];
+        d.Halaman.SemakSesi = () => cuba.Add(jam.Lalu.TotalMinutes);
+        using var p = new PengawalEnjin(d.Stor, _ => d.Portal, _ => d.Halaman, jam);
+        var siap = new TaskCompletionSource();
+        p.Tunggu = async (t, ct) =>
+        {
+            sela.Add(t.TotalMinutes);
+            var m = p.Gambaran.MoeisCuba is { } c ? (c - jam.GetUtcNow() + jam.Lalu).TotalMinutes : -1;
+            if (papar.Count == 0 || papar[^1] != m) papar.Add(m);
+            if (jam.Lalu >= TimeSpan.FromMinutes(47) || sela.Count > 100) { siap.TrySetResult(); await Task.Delay(Timeout.Infinite, ct); }
+            jam.Lalu += t;
+        };
+        await p.PasangAsync(PortalDemo.Sambungan);
+        await siap.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal([0, 2, 7, 17, 32, 47], cuba);
+        Assert.Equal([2, 7, 17, 32, 47, 62], papar);
+        Assert.All(sela, x => Assert.InRange(x, 0, 5)); // portal tidak disemak lebih jarang daripada tetapan
+        await p.TutupAsync();
     }
 
     /// <summary>Selepas PC dihidupkan: sesi tamat, log masuk sendiri, dan pengguna dipanggil hanya apabila aplikasi tidak lagi boleh mencuba.</summary>

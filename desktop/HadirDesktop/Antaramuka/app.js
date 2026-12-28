@@ -21,6 +21,7 @@ const SESI={belum:['off','Belum disemak'],menyemak:['off','Menyemak sesi'],sedia
 const MOEIS_TIADA='Perkhidmatan MOEIS tidak tersedia buat sementara waktu. Penyelarasan akan disambung semula secara automatik.'
 const ENJIN={dijeda:['off','Dijeda','Enjin dijeda','Tiada kelas dibaca atau dihantar sehingga anda menekan Mula.'],
   menunggu:['ok','Berjalan','Semuanya berjalan','Enjin memeriksa portal dan MOEIS secara berkala.'],
+  separa:['warn','Separa siap','Sebahagian kelas tertangguh','Enjin mencuba semula sendiri. Lihat sebabnya dalam Aktiviti.'],
   menyelaras:['ok','Menyelaras','Sedang menyelaras','Jangan tutup komputer. Tetingkap ini boleh ditutup.'],
   menungguInternet:['warn','Menunggu internet','Menunggu internet','Enjin menyambung semula sendiri. Tiada data hilang.'],
   menungguSesi:['warn','Menunggu log masuk','Log masuk MOEIS diperlukan','Enjin bersambung sendiri selepas anda log masuk.'],
@@ -61,7 +62,7 @@ const LUKIS={
   utama(){
     if(!k.sambungan)return [sambungan()]
     const g=k.g,e=ENJIN[g.enjin],n=kira(),hidup=!['dijeda'].includes(g.enjin),s=n.jumlah||1
-    const teks=g.enjin==='menyelaras'&&g.kelasSemasa?'Kelas '+g.kelasSemasa+' sedang diproses. Tetingkap ini boleh ditutup.':g.enjin==='disekat'&&g.api==='dibatalkan'?'Akses PC ini dibatalkan. Jana kod API baharu di portal, kemudian sambung semula di Tetapan.':g.enjin==='disekat'&&k.sambungan.saluran==='sebenar'?'Penghantaran ke MOEIS sebenar belum diluluskan dalam binaan ini.':g.enjin==='menungguSesi'&&!k.simulator&&k.idme.cuba?'Log masuk automatik dicuba semula sendiri. Anda juga boleh log masuk sekarang.':e[3]+(g.enjin==='menungguMoeis'?cubaLagi(g):'')
+    const teks=g.enjin==='menyelaras'&&g.kelasSemasa?'Kelas '+g.kelasSemasa+' sedang diproses. Tetingkap ini boleh ditutup.':g.enjin==='disekat'&&g.api==='dibatalkan'?'Akses PC ini dibatalkan. Jana kod API baharu di portal, kemudian sambung semula di Tetapan.':g.enjin==='disekat'&&k.sambungan.saluran==='sebenar'?'Penghantaran ke MOEIS sebenar belum diluluskan dalam binaan ini.':g.enjin==='menungguSesi'&&!k.simulator&&k.idme.cuba?'Log masuk automatik dicuba semula sendiri. Anda juga boleh log masuk sekarang.':(g.enjin==='separa'?g.tertangguh+' kelas belum selesai dalam penyelarasan terakhir. ':'')+e[3]+(g.enjin==='menungguMoeis'?cubaLagi(g):'')
     return [
       el('div',{className:'kad operasi'},el('div',{},el('h2',{},e[2]),el('p',{className:'redup'},teks)),
         el('div',{className:'butang'},g.enjin==='menungguSesi'&&butang('Log masuk MOEIS',()=>pergi('moeis'),{kelas:'utama',ikon:'moeis'}),

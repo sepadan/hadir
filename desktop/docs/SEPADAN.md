@@ -32,6 +32,7 @@ Portal SePadan ↔ API ↔ HADIR Desktop ↔ enjin MOEIS ↔ MOEIS KPM. Tiada Ap
 - Status "Sesi sedia" memerlukan bukti daripada pelayan MOEIS yang berusia paling lama lima minit. Jika halaman lebih lama, alamat yang sama diminta di latar tanpa memuat semula halaman. Setiap semakan baharu membatalkan bukti lama dahulu, jadi jawapan tamat atau tidak pasti tidak boleh ditukar semula kepada "Sesi sedia" oleh bukti terdahulu atau masa halaman dimuat. Tanpa bukti, status ialah "Belum disemak".
 - Halaman ralat MOEIS bukan sesi tamat. Enjin memaparkan "Perkhidmatan MOEIS tidak tersedia buat sementara waktu", tidak log masuk semula dan tidak menuntut kelas. MOEIS dicuba lagi selepas 2, 5, 10, kemudian setiap 15 minit; portal tetap disemak pada selang biasa. **Selaras sekarang**, internet yang kembali atau PC yang bangun mencuba serta-merta.
 - MOEIS ditutup di tengah pusingan menghentikan pusingan itu. Sebelum Simpan, tuntutan dilepaskan tanpa dikira sebagai cubaan gagal. Selepas Simpan, kelas dilapor `tersimpan` dan dibaca sahaja apabila MOEIS kembali. Masa penyelarasan terakhir tidak berubah.
+- Jika sesi sah tetapi ada kelas yang belum selesai dibaca, disimpan atau disahkan, status ialah **Separa** dengan bilangan kelas. Setiap kelas dianggap tertangguh sehingga terbukti selesai.
 - Aktiviti tidak mengandungi nama murid, token atau mesej ralat mentah.
 
 ## Log masuk idMe

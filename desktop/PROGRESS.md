@@ -1,6 +1,14 @@
 # HADIR Desktop — Progress (iteration 2 / Phase 1 hardening)
 
-## 2.1.3 (keluaran draf, menggantikan 2.1.2) — 28 Disember 2026
+## 2.1.4 (keluaran draf, menggantikan 2.1.3) — 28 Disember 2026
+
+- Dapatan Codex pada 2.1.3: pusingan yang belum menyelesaikan semua kelas kini dipaparkan sebagai "Sebahagian kelas tertangguh" dengan bilangannya. Masa penyelarasan terakhir tidak bergerak.
+- MOEIS dicuba semula pada masa yang dipaparkan walaupun portal disemak setiap 5 minit.
+- `BACA-SAYA.md` meminta semakan SHA-256 sebelum mengekstrak dan berhenti jika fail atau penerbit tidak dapat disahkan.
+- `dotnet test`: 1304 lulus dalam empat larian penuh berturut-turut. Dua larian sebelumnya masing-masing gagal pada satu ujian susun atur panel 1.0.x (`PanelFungsiTests`, `ButangAutohadirTests`); punca belum ditemui.
+- Pemasangan dan kemas kini automatik tidak diulang; kodnya tidak berubah sejak 2.1.3.
+
+## 2.1.3 (draf, digantikan) — 28 Disember 2026
 
 - MOEIS ditutup: mesej yang diminta Owner, sela cubaan 2 hingga 15 minit, tiada log masuk berulang, tiada tugasan hilang.
 - Gangguan di tengah pusingan (senario tambahan Codex) menghentikan pusingan dan tidak lagi mengemas kini masa penyelarasan terakhir.

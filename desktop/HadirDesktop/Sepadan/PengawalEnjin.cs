@@ -4,14 +4,14 @@ namespace HadirDesktop.Sepadan;
 
 public enum KeadaanApi { Belum, Menyambung, Bersambung, Terputus, Dibatalkan }
 public enum KeadaanSesi { Belum, Menyemak, Sedia, Tamat }
-public enum KeadaanEnjin { Dijeda, Menunggu, Menyelaras, MenungguInternet, MenungguSesi, DimatikanPortal, Disekat, MenungguMoeis }
+public enum KeadaanEnjin { Dijeda, Menunggu, Menyelaras, MenungguInternet, MenungguSesi, DimatikanPortal, Disekat, MenungguMoeis, Separa }
 
 public sealed record Aktiviti(DateTimeOffset Masa, string Jenis, string Kelas, string Teks);
 
 /// <summary>Gambaran penuh untuk paparan. Tiada token, kod, nama murid atau maklumat log masuk.</summary>
 public sealed record Gambaran(KeadaanApi Api, KeadaanSesi Sesi, KeadaanEnjin Enjin, string? KelasSemasa, StatusPeranti? Status,
     IReadOnlyList<Tugasan> Kelas, DateTimeOffset? SelarasTerakhir, DateTimeOffset? CubaSemula, int LaporanTertangguh,
-    bool MoeisTiada = false, DateTimeOffset? MoeisCuba = null);
+    bool MoeisTiada = false, DateTimeOffset? MoeisCuba = null, int Tertangguh = 0);
 
 /// <summary>Menjalankan pusingan satu demi satu: mula, jeda, selaras sekarang, undur apabila internet terputus dan sambung semula sendiri.</summary>
 public sealed class PengawalEnjin : IDisposable
@@ -39,6 +39,9 @@ public sealed class PengawalEnjin : IDisposable
     // Jam berjalan, bukan jam dinding: pembetulan masa Windows tidak memanjangkan penantian.
     private long _moeisGagalPada;
     private volatile bool _moeisSekarang = true;
+    private TimeSpan BakiMoeis => _gagalMoeis == 0 ? TimeSpan.Zero : SelangMoeis[Math.Min(_gagalMoeis, SelangMoeis.Length) - 1] - _masa.GetElapsedTime(_moeisGagalPada);
+    /// <summary>Ujian sahaja: pengganti penantian antara pusingan, supaya gelung penuh berjalan dengan jam maya.</summary>
+    internal Func<TimeSpan, CancellationToken, Task>? Tunggu;
     private Gambaran _g = new(KeadaanApi.Belum, KeadaanSesi.Belum, KeadaanEnjin.Dijeda, null, null, [], null, null, 0);
 
     public event Action? Berubah;
@@ -168,7 +171,7 @@ public sealed class PengawalEnjin : IDisposable
                 try { tunggu = await SekaliAsync(ct); }
                 finally { _satu.Release(); }
                 Tukar(g => g with { CubaSemula = _masa.GetLocalNow() + tunggu });
-                await _bangun.WaitAsync(tunggu, ct);
+                await (Tunggu?.Invoke(tunggu, ct) ?? _bangun.WaitAsync(tunggu, ct));
             }
             catch (OperationCanceledException) { return; }
         }
@@ -192,7 +195,7 @@ public sealed class PengawalEnjin : IDisposable
             }
             var paksa = _paksaBaca;
             _paksaBaca = false;
-            var sentuh = _moeisSekarang || _gagalMoeis == 0 || _masa.GetElapsedTime(_moeisGagalPada) >= SelangMoeis[Math.Min(_gagalMoeis, SelangMoeis.Length) - 1];
+            var sentuh = _moeisSekarang || BakiMoeis <= TimeSpan.Zero;
             _moeisSekarang = false;
             if (sentuh) Tukar(g => g with { Enjin = KeadaanEnjin.Menyelaras });
             var r = await _enjin!.PusinganAsync(paksa ? TimeSpan.Zero : TimeSpan.FromMinutes(Math.Clamp(t.BacaSemulaMinit, 5, 240)), ct, sentuh);
@@ -225,7 +228,7 @@ public sealed class PengawalEnjin : IDisposable
             Tukar(g => g with
             {
                 Api = KeadaanApi.Bersambung, Status = r.Status, Kelas = r.Senarai, LaporanTertangguh = _stor.BacaLaporan().Count,
-                MoeisTiada = tiada, MoeisCuba = tiada ? g.MoeisCuba : null,
+                MoeisTiada = tiada, MoeisCuba = tiada ? g.MoeisCuba : null, Tertangguh = r.Tertangguh,
                 SelarasTerakhir = r.Hasil == HasilPusingan.Siap ? _masa.GetLocalNow() : g.SelarasTerakhir,
                 Enjin = !_hidup ? KeadaanEnjin.Dijeda : r.Hasil switch
                 {
@@ -234,10 +237,12 @@ public sealed class PengawalEnjin : IDisposable
                     HasilPusingan.SaluranDisekat => KeadaanEnjin.Disekat,
                     HasilPusingan.Dijeda => KeadaanEnjin.Dijeda,
                     HasilPusingan.MoeisTiada => KeadaanEnjin.MenungguMoeis,
+                    HasilPusingan.Separa => KeadaanEnjin.Separa,
                     _ => KeadaanEnjin.Menunggu,
                 },
             });
-            return biasa;
+            // MOEIS dicuba pada masa yang dipaparkan, walaupun portal disemak lebih jarang daripada itu.
+            return tiada && BakiMoeis is var baki && baki < biasa ? (baki > TimeSpan.FromSeconds(1) ? baki : TimeSpan.FromSeconds(1)) : biasa;
         }
         catch (RalatTalian)
         {

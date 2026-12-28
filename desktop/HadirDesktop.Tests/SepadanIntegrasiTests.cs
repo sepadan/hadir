@@ -401,6 +401,12 @@ public class SepadanIntegrasiTests
         await Tunggu(() => Task.FromResult(t.Enjin.Gambaran.Kelas.Count(k => k.Status == "berjaya") == 4), "empat kelas selesai");
         await Js("pergi('utama')");
         await Tangkap("05-utama-selesai");
+        // Pusingan separa: dashboard tidak mendakwa semuanya berjalan.
+        var separa = await Js("(()=>{const a=k;k={...k,g:{...k.g,enjin:'separa',tertangguh:2}};lukis(true);const t=document.querySelector('#isi').innerText;k=a;return t})()");
+        Assert.Contains("Sebahagian kelas tertangguh", separa);
+        Assert.Contains("2 kelas belum selesai", separa);
+        Assert.DoesNotContain("Semuanya berjalan", separa);
+        await Js("lukis(true)");
         // MOEIS ditutup: teks yang diminta Owner, halaman tidak dimuat semula tanpa henti, kemudian pulih sendiri.
         var muat = 0;
         t.PaparanMoeis.CoreWebView2.NavigationStarting += (_, _) => muat++;

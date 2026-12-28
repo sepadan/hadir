@@ -1,10 +1,11 @@
 namespace HadirDesktop.Sepadan;
 
-/// <summary>Separa: sesi sah tetapi sekurang-kurangnya satu kelas tidak dapat dibuka.</summary>
+/// <summary>Separa: sesi sah tetapi sekurang-kurangnya satu kelas belum selesai dibaca, disimpan atau disahkan.</summary>
 public enum HasilPusingan { Siap, Separa, DimatikanPortal, SaluranDisekat, SesiTamat, Dijeda, MoeisTiada }
 
+/// <param name="Tertangguh">Bilangan kelas yang dicuba dalam pusingan ini tetapi belum selesai.</param>
 /// <param name="SesiSah">Bukti sesi MOEIS daripada pusingan ini: true atau false hanya jika halaman disemak; null jika tidak.</param>
-public sealed record Ringkasan(HasilPusingan Hasil, StatusPeranti Status, IReadOnlyList<Tugasan> Senarai, bool? SesiSah = null);
+public sealed record Ringkasan(HasilPusingan Hasil, StatusPeranti Status, IReadOnlyList<Tugasan> Senarai, bool? SesiSah = null, int Tertangguh = 0);
 
 /// <summary>
 /// Enjin kontrak 2 (P63: MOEIS sumber utama). Pelayan memadankan nama dan memutuskan; enjin membaca halaman, menyemaknya tiga kali,
@@ -34,7 +35,8 @@ public sealed class EnjinSepadan
     private readonly HashSet<string> _disahkanDicuba = new();
     private readonly Dictionary<string, DateTimeOffset> _dibaca = new();
     // Pusingan semasa sahaja.
-    private int _terbuka, _tidakSedia;
+    // Benar sehingga kelas semasa terbukti selesai: laluan keluar yang baharu tidak boleh didakwa lengkap.
+    private bool _tangguh;
     private Exception? _henti;
 
     /// <param name="catat">(jenis, kelas, teks). Tiada nama murid.</param>
@@ -66,7 +68,8 @@ public sealed class EnjinSepadan
         var senarai = await _portal.SenaraiAsync(ct);
         if (!Dibenarkan) return new(HasilPusingan.SaluranDisekat, status, senarai);
         if (!sentuhMoeis) return new(HasilPusingan.MoeisTiada, status, senarai);
-        (_terbuka, _tidakSedia, _henti) = (0, 0, null);
+        _henti = null;
+        var tertangguh = 0;
 
         var hasil = HasilPusingan.Siap;
         bool? sesi = null;
@@ -89,10 +92,12 @@ public sealed class EnjinSepadan
                 if (_dijeda()) { hasil = HasilPusingan.Dijeda; break; }
                 ct.ThrowIfCancellationRequested();
                 _kelasSemasa(t.Kelas);
+                _tangguh = true;
                 if (t.Status == "tersimpan") await SahkanTersimpanAsync(t, ct);
                 else if (t.Status == "berjaya") { if (await UlangBacaAsync(t, ct)) await SusulAsync(t.Id, status.HariIni, ct); }
                 else if (await HantarAsync(t, ct)) await SusulAsync(t.Id, status.HariIni, ct);
                 if (_henti is not null) throw _henti;
+                if (_tangguh) tertangguh++;
             }
             sesi = await SesiAsync(UsiaSesi, ct);
             // Tiada kerja: halaman ralat yang masih terbuka dimuat semula supaya PC tahu MOEIS sudah dibuka. Tiada log masuk automatik.
@@ -101,12 +106,12 @@ public sealed class EnjinSepadan
                 try { await _halaman.SesiSahAsync(ct); } catch (Exception e) when (e is not OperationCanceledException) { }
                 if ((sesi = await SesiAsync(UsiaSesi, ct)) is null) hasil = HasilPusingan.MoeisTiada;
             }
-            if (hasil == HasilPusingan.Siap && _tidakSedia > 0) hasil = _terbuka == 0 ? HasilPusingan.MoeisTiada : HasilPusingan.Separa;
+            if (hasil == HasilPusingan.Siap && tertangguh > 0) hasil = HasilPusingan.Separa;
         }
         catch (RalatSesiTamat) { hasil = HasilPusingan.SesiTamat; }
         catch (RalatMoeisTiada) { hasil = HasilPusingan.MoeisTiada; }
         finally { _kelasSemasa(null); }
-        return new(hasil, status, await _portal.SenaraiAsync(ct), hasil == HasilPusingan.SesiTamat ? false : sesi);
+        return new(hasil, status, await _portal.SenaraiAsync(ct), hasil == HasilPusingan.SesiTamat ? false : sesi, hasil == HasilPusingan.Separa ? tertangguh : 0);
     }
 
     /// <summary>Umur bukti sesi yang masih diterima semasa enjin menunggu.</summary>
@@ -133,7 +138,6 @@ public sealed class EnjinSepadan
     private async Task<(KeadaanHalaman?, HasilBuka)> TidakSediaAsync(CancellationToken ct)
     {
         await PastikanSesiAsync(TimeSpan.Zero, ct);
-        _tidakSedia++;
         return (null, HasilBuka.TidakSedia);
     }
 
@@ -168,8 +172,9 @@ public sealed class EnjinSepadan
                     break; // dilaporkan di luar blok ini: laporan yang gagal dihantar tidak boleh diikuti Lepas
                 case { Teruskan: false, Sebab: "diselaras" }:
                     _catat("selaras", k.Kelas, "Rekod SePadan dikemas kini mengikut tanda dalam MOEIS.");
-                    return !sama;
+                    return _tangguh = !sama;
                 case { Teruskan: false, Sebab: "semak" }:
+                    _tangguh = false; // keputusan pengurus; tiada kerja lagi untuk PC
                     _catat("semak", k.Kelas, "Perlu semakan pengurus. Lihat sebabnya di portal.");
                     return false;
                 case { Teruskan: false, Sebab: "bacaan" }:
@@ -230,11 +235,10 @@ public sealed class EnjinSepadan
         {
             var buka = await _halaman.BukaAsync(kelas, tarikh, ct);
             if (buka == HasilBuka.TidakSedia) return await TidakSediaAsync(ct);
-            _terbuka++;
             if (buka != HasilBuka.Sedia) return (null, buka);
             var mula = _masa.GetUtcNow();
             var h = await _halaman.BacaAsync(ct);
-            if (h is not { Lengkap: true } || h.Baris.Count == 0) { _terbuka--; return await TidakSediaAsync(ct); }
+            if (h is not { Lengkap: true } || h.Baris.Count == 0) return await TidakSediaAsync(ct);
             // Pengguna boleh menukar tahun, kelas atau tarikh selepas BukaAsync: sasaran disemak pada bacaan yang akan digunakan.
             if (!h.SasaranSama(_halaman.Dibuka) || !h.Untuk(kelas, tarikh)) return (null, HasilBuka.TidakSedia);
             if (_masa.GetUtcNow() - mula <= HadBacaan) return (h, HasilBuka.Sedia);
@@ -276,10 +280,11 @@ public sealed class EnjinSepadan
         var (asal, _) = await BacaSegarAsync(t.Kelas, t.TarikhIso, ct);
         if (asal is null || !asal.SamaDengan(await _halaman.BacaAsync(ct))) { _catat("info", t.Kelas, "Halaman MOEIS berubah atau belum sedia semasa semakan. Dibaca semula nanti."); return false; }
         var hasil = await _portal.BacaAsync(t.Id, t.Versi, asal.UntukPortal(t.Kelas, t.TarikhIso), ct);
-        if (hasil is "sepadan" or "diselaras" or "semak") _dibaca[t.Id + "#" + t.Versi] = _masa.GetUtcNow();
+        if (hasil is "sepadan" or "diselaras" or "semak") { _tangguh = false; _dibaca[t.Id + "#" + t.Versi] = _masa.GetUtcNow(); }
         if (hasil == "diselaras") _catat("selaras", t.Kelas, "Perubahan manual dalam MOEIS diikuti oleh SePadan.");
         if (hasil == "semak") _catat("semak", t.Kelas, "Perlu semakan pengurus. Lihat sebabnya di portal.");
-        return hasil == "diselaras" && !asal.SamaDengan(await _halaman.BacaAsync(ct));
+        if (hasil != "diselaras") return false;
+        return _tangguh = !asal.SamaDengan(await _halaman.BacaAsync(ct));
     }
 
     private async Task SusulAsync(string id, string hari, CancellationToken ct)
@@ -287,6 +292,7 @@ public sealed class EnjinSepadan
         for (var i = 0; i < HadSusulan; i++)
         {
             var t = (await _portal.SenaraiAsync(ct)).FirstOrDefault(x => x.Id == id && x.TarikhIso == hari);
+            if (t?.Status is "semakan_manual" or "gagal") _tangguh = false;
             var lagi = t?.Status switch { "menunggu" => await HantarAsync(t, ct), "berjaya" => await UlangBacaAsync(t, ct), _ => false };
             if (!lagi) return;
         }
@@ -340,6 +346,7 @@ public sealed class EnjinSepadan
 
     private async Task LaporAsync(Tuntutan k, string keputusan, string teks, int? bil, string[] ditulis)
     {
+        _tangguh = keputusan != "berjaya";
         var l = new LaporanTertangguh(k.Id, keputusan, teks, bil, k.Ruj, ditulis, k.TarikhIso);
         _stor.SimpanLaporan([.. _stor.BacaLaporan().Where(x => x.Id != l.Id), l]);
         _catat(keputusan == "berjaya" ? "berjaya" : "amaran", k.Kelas, teks);
