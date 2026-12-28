@@ -193,6 +193,11 @@ public sealed class PalsuIdMeLoginDom : IIdMeLoginDom
     /// <summary>Dipanggil selepas langkah: 0 halaman dibaca, 1 IC dihantar, 2 kotak ditanda, 3 kata laluan diisi.</summary>
     public Action<int>? SelepasLangkah;
 
+    /// <summary>Operasi bernama ini sudah bermula tetapi belum selesai sehingga tugasan yang dipulangkan tamat.</summary>
+    public Func<string, Task>? Tertunda;
+    private Task Tunda(string operasi) => Tertunda?.Invoke(operasi) ?? Task.CompletedTask;
+    public int LanjutDipanggil;
+
     public int NavigasiDipanggil;
     public int IsiPenggunaDipanggil;
     public string? PenggunaDiterima;
@@ -224,40 +229,46 @@ public sealed class PalsuIdMeLoginDom : IIdMeLoginDom
         return Task.FromResult(Masuk);
     }
 
-    public Task<KeputusanDom> IsiPenggunaIdMe(string pengguna)
+    public async Task<KeputusanDom> IsiPenggunaIdMe(string pengguna)
     {
         IsiPenggunaDipanggil++;
         PenggunaDiterima = pengguna;
-        return Task.FromResult(IsiIc);
+        await Tunda("ic");
+        return IsiIc;
     }
 
-    public Task<KeputusanDom> LanjutkanPengesahan()
+    public async Task<KeputusanDom> LanjutkanPengesahan()
     {
+        LanjutDipanggil++;
         SelepasLangkah?.Invoke(1);
-        return Task.FromResult(Lanjut);
+        await Tunda("lanjut");
+        return Lanjut;
     }
 
-    public Task<string?> BacaKunciKeselamatan() => Task.FromResult(KunciSebenar);
+    public async Task<string?> BacaKunciKeselamatan() { await Tunda("frasa"); return KunciSebenar; }
 
-    public Task<bool> TandakanKunciKeselamatan()
+    public async Task<bool> TandakanKunciKeselamatan()
     {
         TandakanDipanggil++;
         SelepasLangkah?.Invoke(2);
-        return Task.FromResult(Kotak);
+        await Tunda("kotak");
+        return Kotak;
     }
 
-    public Task<KeputusanDom> IsiKataLaluanIdMe(string kataLaluan)
+    public async Task<KeputusanDom> IsiKataLaluanIdMe(string kataLaluan)
     {
         IsiKataLaluanDipanggil++;
         KataLaluanDiterima = kataLaluan;
         SelepasLangkah?.Invoke(3);
-        return Task.FromResult(IsiPwd);
+        await Tunda("kata");
+        return IsiPwd;
     }
 
-    public Task<KeputusanDom> HantarBorangLogMasuk()
+    public async Task<KeputusanDom> HantarBorangLogMasuk()
     {
         HantarDipanggil++;
-        return Task.FromResult(Hantar);
+        await Tunda("hantar");
+        return Hantar;
     }
 
     public Task<IdMeLoginSafety.KeputusanSelepasHantar> SahkanSesiSelepasLogin()

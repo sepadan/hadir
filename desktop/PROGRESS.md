@@ -1,6 +1,12 @@
 # HADIR Desktop — Progress (iteration 2 / Phase 1 hardening)
 
-## 2.1.6 (keluaran draf, menggantikan 2.1.5) — 28 Disember 2026
+## 2.1.7 (keluaran draf, menggantikan 2.1.6) — 28 Disember 2026
+
+- Dapatan Codex pada 2.1.6: suis yang dimatikan semasa IC diisi atau frasa dibaca masih membenarkan satu langkah lagi. Pembatalan kini turut disemak sebelum meneruskan ke halaman pengesahan dan sebelum kotak frasa ditanda.
+- Dua sela lain ditutup: suis dimatikan sebaik sebelum cubaan bermula, dan pembatalan sebelum halaman idMe dibuka.
+- Ujian menahan setiap operasi halaman, mematikan suis, kemudian memastikan tiada langkah baharu. Penolakan selepas borang dihantar tetap dikira.
+
+## 2.1.6 (draf, digantikan) — 28 Disember 2026
 
 - Maklum balas Owner: dialog **Akaun idMe** lama memotong tulisan, dan pilihan mematikan log masuk automatik tidak dapat dikenali.
 - Suis **Log masuk automatik** kini berada pada halaman **MOEIS** dan **Tetapan**. Ia berkuat kuasa serta-merta dan menghentikan cubaan yang sedang berjalan sebelum langkah seterusnya. Selepas **Daftar Masuk** ditekan, hasilnya tetap dibaca supaya penolakan dikira.

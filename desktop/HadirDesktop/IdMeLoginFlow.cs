@@ -113,6 +113,7 @@ public static class IdMeLoginFlow
                 "Kredensial idMe tidak lengkap; log masuk automatik dibatalkan.", "kredensial-tidak-lengkap");
         }
 
+        ct.ThrowIfCancellationRequested();
         // 1. Navigate to the idMe login page.
         await dom.NavigasiLoginIdMe();
         ct.ThrowIfCancellationRequested();
@@ -168,6 +169,7 @@ public static class IdMeLoginFlow
                 "medan-ic-tiada");
         }
 
+        ct.ThrowIfCancellationRequested();
         // 5. Advance to the phrase/verification page (a NORMAL step).
         var lanjut = await dom.LanjutkanPengesahan();
         if (!lanjut.Ok)
@@ -203,6 +205,8 @@ public static class IdMeLoginFlow
                 "kunci-tidak-padan");
         }
 
+        // Selepas keputusan frasa, supaya amaran frasa tidak padan tidak hilang apabila suis dimatikan.
+        ct.ThrowIfCancellationRequested();
         // 8. Tick the security checkbox (reveals the hidden password field) —
         //    a NORMAL step, not "needs human".
         var kotakDitanda = await dom.TandakanKunciKeselamatan();

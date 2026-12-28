@@ -48,6 +48,7 @@ public sealed class LogMasukMoeis
         {
             _henti = new();
             var henti = _henti.Token;
+            if (!Automatik) return false; // suis dimatikan sebelum token baharu ini wujud
             _catat("info", "Log masuk MOEIS automatik.");
             // Adaptor lama menyentuh CoreWebView2 terus, jadi keseluruhan aliran berjalan pada benang UI.
             var h = await _ui.JalankanAsync(Pengurus.CubaSekaliAsync);

@@ -26,7 +26,9 @@ public sealed class SepadanMasukKemasTests : IDisposable
     internal sealed class Tetapan(bool auto) : IIdMeLoginSettingsStore
     {
         public IdMeLoginTetapan T = new() { LoginAuto = auto, HantarAuto = true, WaktuAktifMula = "07:15" };
-        public IdMeLoginTetapan Baca() => T with { };
+        /// <summary>Berjalan sekali selepas nilai dibaca, untuk meniru suis yang ditukar di antara bacaan dan penggunaannya.</summary>
+        public Action? SelepasBaca;
+        public IdMeLoginTetapan Baca() { var t = T with { }; var a = SelepasBaca; SelepasBaca = null; a?.Invoke(); return t; }
         public void Simpan(IdMeLoginTetapan t) => T = t;
     }
     private readonly List<string> _catat = [];
@@ -104,6 +106,66 @@ public sealed class SepadanMasukKemasTests : IDisposable
         dom.SelepasLangkah = n => { if (n == langkah) c.Cancel(); };
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => IdMeLoginFlow.JalankanAsync(dom, new Akaun().K, false, c.Token));
         Assert.Equal((ic, kotak, kata, hantar), (dom.IsiPenggunaDipanggil, dom.TandakanDipanggil, dom.IsiKataLaluanDipanggil, dom.HantarDipanggil));
+    }
+
+    /// <summary>Suis dimatikan ketika operasi halaman masih menunggu: operasi itu tamat, tetapi tiada langkah baharu bermula.</summary>
+    [Theory]
+    [InlineData("ic", 1, 0, 0, 0, 0)] [InlineData("lanjut", 1, 1, 0, 0, 0)] [InlineData("frasa", 1, 1, 0, 0, 0)]
+    [InlineData("kotak", 1, 1, 1, 0, 0)] [InlineData("kata", 1, 1, 1, 1, 0)]
+    public async Task LogMasuk_DimatikanSemasaOperasiTertunda_TiadaLangkahBaharu(string operasi, int ic, int lanjut, int kotak, int kata, int hantar)
+    {
+        var (dom, mula, lepas) = Tertunda(operasi);
+        var m = new LogMasukMoeis(new Akaun(), new Tetapan(true), new PenolakanKredensialStateStore(Path.Combine(_f, "tolak.json")), dom, MarshalUiTerus.Contoh, (_, t) => _catat.Add(t));
+        var cuba = m.CubaAsync();
+        await mula.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        m.Hidupkan(false);
+        lepas.SetResult();
+        Assert.False(await cuba);
+        Assert.Equal((ic, lanjut, kotak, kata, hantar), (dom.IsiPenggunaDipanggil, dom.LanjutDipanggil, dom.TandakanDipanggil, dom.IsiKataLaluanDipanggil, dom.HantarDipanggil));
+        Assert.Equal(0, dom.SahkanSesiDipanggil);
+        Assert.DoesNotContain(_catat, t => t.Contains("belum berjaya"));
+    }
+    private static (PalsuIdMeLoginDom, TaskCompletionSource, TaskCompletionSource) Tertunda(string operasi)
+    {
+        var (mula, lepas) = (new TaskCompletionSource(), new TaskCompletionSource());
+        return (new PalsuIdMeLoginDom { Tertunda = o => { if (o != operasi) return Task.CompletedTask; mula.SetResult(); return lepas.Task; } }, mula, lepas);
+    }
+
+    /// <summary>Borang sudah dihantar: penolakan tetap dibaca dan dikira walaupun suis dimatikan.</summary>
+    [Fact]
+    public async Task LogMasuk_DimatikanSemasaMenghantar_PenolakanTetapDikira()
+    {
+        var (dom, mula, lepas) = Tertunda("hantar");
+        dom.Sesi = new("kredensial-ditolak", "idme.moe.gov.my", "");
+        var stor = new PenolakanKredensialStateStore(Path.Combine(_f, "tolak.json"));
+        var m = new LogMasukMoeis(new Akaun(), new Tetapan(true), stor, dom, MarshalUiTerus.Contoh, (_, t) => _catat.Add(t));
+        var cuba = m.CubaAsync();
+        await mula.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        m.Hidupkan(false);
+        lepas.SetResult();
+        Assert.False(await cuba);
+        Assert.Equal((1, 1), (dom.HantarDipanggil, dom.SahkanSesiDipanggil));
+        Assert.Contains(_catat, t => t.Contains("menolak kata laluan"));
+        Assert.True(File.Exists(Path.Combine(_f, "tolak.json")));
+    }
+
+    /// <summary>Suis dimatikan tepat selepas ia dibaca hidup, sebelum cubaan bermula.</summary>
+    [Fact]
+    public async Task LogMasuk_DimatikanSebaikDibacaHidup_TidakMembukaIdMe()
+    {
+        var (tetapan, dom) = (new Tetapan(true), new PalsuIdMeLoginDom());
+        var m = new LogMasukMoeis(new Akaun(), tetapan, new PenolakanKredensialStateStore(Path.Combine(_f, "tolak.json")), dom, MarshalUiTerus.Contoh, (_, t) => _catat.Add(t));
+        tetapan.SelepasBaca = () => m.Hidupkan(false);
+        Assert.False(await m.CubaAsync());
+        Assert.Equal(0, dom.NavigasiDipanggil);
+    }
+
+    [Fact]
+    public async Task AliranIdMe_SudahDibatalkan_TidakMembukaIdMe()
+    {
+        var dom = new PalsuIdMeLoginDom();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => IdMeLoginFlow.JalankanAsync(dom, new Akaun().K, false, new CancellationToken(true)));
+        Assert.Equal(0, dom.NavigasiDipanggil);
     }
 
     // ---------- borang akaun ----------
