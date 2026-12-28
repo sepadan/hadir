@@ -1,5 +1,5 @@
 ﻿# Pasang HadirDesktop ke %LOCALAPPDATA%\HadirDesktop\, cipta pintasan Desktop,
-# tanya autostart (default MATI), dan lancarkan exe sekali. Idempoten.
+# dan lancarkan exe sekali. Idempoten.
 
 $ErrorActionPreference = "Stop"
 
@@ -77,22 +77,8 @@ $lnk.WorkingDirectory = $installDir
 $lnk.Save()
 Write-Host "Pintasan: $shortcut"
 
-# (c) Autostart: tanya hanya jika belum didaftar (idempoten). Default MATI.
-$runKey  = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
-$runName = "HadirDesktop"
-$sedia   = (Get-ItemProperty -Path $runKey -Name $runName -ErrorAction SilentlyContinue).$runName
-
-if ($sedia) {
-    Write-Host "Autostart sudah didaftar: $sedia"
-} else {
-    $jawapan = Read-Host "Daftar untuk mula bersama Windows? (y/n)"
-    if ($jawapan -match '^[yY]') {
-        Set-ItemProperty -Path $runKey -Name $runName -Value "`"$targetExe`""
-        Write-Host "Autostart didaftar."
-    } else {
-        Write-Host "Autostart TIDAK didaftar (default mati)."
-    }
-}
+# (c) Mula bersama Windows (HKCU Run) diuruskan oleh aplikasi: dihidupkan sekali selepas sambungan pertama ke SePadan,
+#     kemudian mengikut Tetapan. Pemasangan semula tidak menimpa pilihan pengguna.
 
 # (d) Lancarkan exe sekali (pelancaran kedua hanya memberi isyarat; aplikasi
 #     ialah satu-tika, jadi idempoten).

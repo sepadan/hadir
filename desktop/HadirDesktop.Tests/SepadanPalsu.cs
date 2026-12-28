@@ -14,7 +14,11 @@ internal sealed class HalamanPalsu : IHalamanMoeis
     public bool PelayanRosak;
     public HasilSimpan? PaksaHasil;      // hasil dilaporkan selepas simpanan benar-benar berlaku
     public Action? SebelumSimpan, SelepasSimpan, SebelumBaca;
-    public Func<bool>? BukaGagal;
+    public Func<bool>? BukaGagal, UbahGagal;
+    /// <summary>Log masuk automatik; null = tidak dihidupkan.</summary>
+    public Func<bool>? Masuk;
+    public int MasukDipanggil;
+    public Task<bool> MasukAsync(CancellationToken ct) { MasukDipanggil++; return Task.FromResult(Masuk?.Invoke() == true); }
     public int Buka, Ubah;
     public Action? SelepasBuka;
     public KeadaanHalaman? Dibuka { get; private set; }
@@ -33,12 +37,18 @@ internal sealed class HalamanPalsu : IHalamanMoeis
     /// <summary>Jawapan pelayan apabila halaman yang terbuka sudah lama; null = sama seperti Sesi.</summary>
     public bool? SesiPelayan;
     public Task<bool?> BuktiSesiAsync(TimeSpan usia, CancellationToken ct) => SesiRalat ? throw new InvalidOperationException("halaman") : Task.FromResult<bool?>(PelayanRosak ? null : SesiPelayan ?? Sesi);
-    public Task<bool> SesiSahAsync(CancellationToken ct) => SesiRalat ? throw new InvalidOperationException("halaman") : Task.FromResult(Sesi && !PelayanRosak);
+    public Action? SemakSesi;
+    public Task<bool> SesiSahAsync(CancellationToken ct)
+    {
+        SemakSesi?.Invoke();
+        return SesiRalat ? throw new InvalidOperationException("halaman") : Task.FromResult(Sesi && !PelayanRosak);
+    }
     public Task<HasilBuka> BukaAsync(string kelas, string tarikh, CancellationToken ct)
     {
         Buka++;
         Dibuka = null;
         if (!Sesi) throw new RalatSesiTamat();
+        if (PelayanRosak) return Task.FromResult(HasilBuka.TidakSedia);
         if (BukaGagal?.Invoke() == true) return Task.FromResult(HasilBuka.TidakSedia);
         if (!Kelas.TryGetValue(kelas, out var h)) return Task.FromResult(HasilBuka.KelasTiada);
         var s = KelasTahunMoeis.Terbitkan(kelas);
@@ -56,6 +66,7 @@ internal sealed class HalamanPalsu : IHalamanMoeis
     public Task<bool> UbahAsync(KeadaanHalaman asal, IReadOnlyList<Tulisan> tulis, IReadOnlyList<int> buang, CancellationToken ct)
     {
         Ubah++;
+        if (UbahGagal?.Invoke() == true) return Task.FromResult(false);
         foreach (var i in buang) _borang[i] = _borang[i] with { Kategori = "", Sebab = "" };
         foreach (var t in tulis) _borang[t.Baris] = _borang[t.Baris] with { Kategori = t.Kategori, Sebab = t.Sebab };
         return Task.FromResult(true);

@@ -18,19 +18,23 @@ const bila=s=>{if(!s)return 'Belum ada';const d=new Date(s);return d.toDateStrin
 
 const API={belum:['off','Belum disambung'],menyambung:['off','Menyambung'],bersambung:['ok','Bersambung'],terputus:['warn','Terputus. Menyambung semula sendiri'],dibatalkan:['bad','Akses dibatalkan']}
 const SESI={belum:['off','Belum disemak'],menyemak:['off','Menyemak sesi'],sedia:['ok','Sesi sedia'],tamat:['warn','Log masuk diperlukan']}
+const MOEIS_TIADA='Perkhidmatan MOEIS tidak tersedia buat sementara waktu. Penyelarasan akan disambung semula secara automatik.'
 const ENJIN={dijeda:['off','Dijeda','Enjin dijeda','Tiada kelas dibaca atau dihantar sehingga anda menekan Mula.'],
   menunggu:['ok','Berjalan','Semuanya berjalan','Enjin memeriksa portal dan MOEIS secara berkala.'],
   menyelaras:['ok','Menyelaras','Sedang menyelaras','Jangan tutup komputer. Tetingkap ini boleh ditutup.'],
   menungguInternet:['warn','Menunggu internet','Menunggu internet','Enjin menyambung semula sendiri. Tiada data hilang.'],
   menungguSesi:['warn','Menunggu log masuk','Log masuk MOEIS diperlukan','Enjin bersambung sendiri selepas anda log masuk.'],
+  menungguMoeis:['warn','Menunggu MOEIS','MOEIS tidak tersedia',MOEIS_TIADA],
   dimatikanPortal:['off','Dimatikan di portal','Enjin dimatikan di portal','Owner menetapkan mod enjin di portal SePadan.'],
   disekat:['bad','Disekat','Enjin disekat','Penghantaran bagi sambungan ini tidak dibenarkan.']}
 const STATUS={berjaya:['ok','betul','Selesai'],menunggu:['warn','aktiviti','Menunggu'],sedang_dihantar:['warn','selaras','Diproses'],tersimpan:['warn','amaran','Belum disahkan'],semakan_manual:['bad','gagal','Perlu semakan'],gagal:['bad','gagal','Gagal']}
 const JENIS={berjaya:'betul',selaras:'selaras',info:'info',amaran:'amaran',semak:'amaran',gagal:'gagal'}
+const sesi=g=>g.moeisTiada?['warn','Tidak tersedia']:SESI[g.sesi]
+const cubaLagi=g=>g.moeisCuba?' Cubaan seterusnya selepas '+jam(g.moeisCuba)+'.':''
 const HALAMAN={
   utama:['Utama','utama',['Portal SePadan menghantar kehadiran kepada PC ini. PC ini menyimpannya dalam MOEIS dan melaporkan hasilnya.','Jika seseorang menandakan murid terus dalam MOEIS, rekod SePadan mengikut MOEIS.','Mula menghidupkan enjin. Jeda menghentikannya selepas kelas semasa selamat. Selaras sekarang memeriksa semua kelas tanpa menunggu.']],
   penyelarasan:['Penyelarasan','selaras',['Setiap kelas yang diisi hari ini disenaraikan di sini.','Selesai bermaksud halaman MOEIS dimuat semula dan didapati sama.','Belum disahkan bermaksud Simpan sudah ditekan tetapi hasilnya belum dapat dilihat. PC tidak menyimpan kali kedua.','Perlu semakan bermaksud PC tidak pasti dan tidak mengubah apa-apa. Pengurus menyelesaikannya di portal.']],
-  moeis:['MOEIS','moeis',['Log masuk pada halaman rasmi yang dipaparkan. Kata laluan, OTP dan sesi kekal pada PC ini dan tidak dihantar ke SePadan.','Akaun idMe menyimpan log masuk pada PC ini sahaja, disulitkan oleh Windows. Apabila sesi tamat dan ada kelas menunggu, aplikasi log masuk sendiri.','Jika idMe meminta OTP atau menolak kata laluan, enjin berhenti dan meminta anda log masuk.']],
+  moeis:['MOEIS','moeis',['Log masuk pada halaman rasmi yang dipaparkan. Kata laluan, OTP dan sesi kekal pada PC ini dan tidak dihantar ke SePadan.','Akaun idMe menyimpan log masuk pada PC ini sahaja, disulitkan oleh Windows. Apabila sesi tamat dan ada kelas menunggu, aplikasi log masuk sendiri.','Jika idMe meminta OTP atau menolak kata laluan, enjin berhenti dan meminta anda log masuk.','MOEIS ditutup pada waktu tertentu. Tugasan kekal dalam giliran dan aplikasi mencuba semula setiap 2 hingga 15 minit.']],
   aktiviti:['Aktiviti','aktiviti',['Sejarah sejak aplikasi dibuka. Nama murid tidak direkodkan.']],
   tetapan:['Tetapan','tetapan',['Kod API dijana di portal: HADIR, Sambungan Desktop, Jana kod API. Kod digunakan sekali sahaja dan tamat selepas 15 minit.','Menutup tetingkap tidak menghentikan enjin. Ia terus berjalan pada ikon di sebelah jam Windows.']]
 }
@@ -57,14 +61,14 @@ const LUKIS={
   utama(){
     if(!k.sambungan)return [sambungan()]
     const g=k.g,e=ENJIN[g.enjin],n=kira(),hidup=!['dijeda'].includes(g.enjin),s=n.jumlah||1
-    const teks=g.enjin==='menyelaras'&&g.kelasSemasa?'Kelas '+g.kelasSemasa+' sedang diproses. Tetingkap ini boleh ditutup.':g.enjin==='disekat'&&g.api==='dibatalkan'?'Akses PC ini dibatalkan. Jana kod API baharu di portal, kemudian sambung semula di Tetapan.':g.enjin==='disekat'&&k.sambungan.saluran==='sebenar'?'Penghantaran ke MOEIS sebenar belum diluluskan dalam binaan ini.':e[3]
+    const teks=g.enjin==='menyelaras'&&g.kelasSemasa?'Kelas '+g.kelasSemasa+' sedang diproses. Tetingkap ini boleh ditutup.':g.enjin==='disekat'&&g.api==='dibatalkan'?'Akses PC ini dibatalkan. Jana kod API baharu di portal, kemudian sambung semula di Tetapan.':g.enjin==='disekat'&&k.sambungan.saluran==='sebenar'?'Penghantaran ke MOEIS sebenar belum diluluskan dalam binaan ini.':g.enjin==='menungguSesi'&&!k.simulator&&k.idme.cuba?'Log masuk automatik dicuba semula sendiri. Anda juga boleh log masuk sekarang.':e[3]+(g.enjin==='menungguMoeis'?cubaLagi(g):'')
     return [
       el('div',{className:'kad operasi'},el('div',{},el('h2',{},e[2]),el('p',{className:'redup'},teks)),
         el('div',{className:'butang'},g.enjin==='menungguSesi'&&butang('Log masuk MOEIS',()=>pergi('moeis'),{kelas:'utama',ikon:'moeis'}),
           hidup?butang('Jeda',()=>arah('jeda'),{ikon:'jeda'}):butang('Mula',()=>arah('mula'),{kelas:'utama',ikon:'mula'}),
           butang('Selaras sekarang',()=>arah('selaras'),{ikon:'selaras',mati:g.enjin==='menyelaras'||g.api==='dibatalkan'}))),
       el('div',{className:'kad laluan'},nod('portal','Portal SePadan',API[g.api]),el('div',{className:'tali'+(g.api==='bersambung'?' hidup':'')+(g.enjin==='menyelaras'?' gerak':'')}),
-        nod('pc','Enjin PC ini',e),el('div',{className:'tali'+(g.sesi==='sedia'?' hidup':'')+(g.enjin==='menyelaras'?' gerak':'')}),nod('moeis',k.simulator?'MOEIS simulator':'MOEIS KPM',SESI[g.sesi])),
+        nod('pc','Enjin PC ini',e),el('div',{className:'tali'+(g.sesi==='sedia'?' hidup':'')+(g.enjin==='menyelaras'?' gerak':'')}),nod('moeis',k.simulator?'MOEIS simulator':'MOEIS KPM',sesi(g))),
       el('div',{className:'kad'},el('div',{className:'kepala',style:'margin:0'},el('h2',{},'Kelas hari ini'),el('span',{className:'redup'},'Penyelarasan terakhir: '+bila(g.selarasTerakhir))),
         el('div',{className:'kira'},el('div',{},el('b',{},n.jumlah),el('span',{},'Jumlah kelas')),el('div',{className:'ok'},el('b',{},n.selesai),el('span',{},'Selesai')),el('div',{},el('b',{},n.menunggu),el('span',{},'Menunggu')),el('div',{className:n.gagal?'bad':''},el('b',{},n.gagal),el('span',{},'Gagal'))),
         el('div',{className:'bar',role:'img','aria-label':n.selesai+' daripada '+n.jumlah+' kelas selesai'},el('i',{className:'ok',style:'width:'+100*n.selesai/s+'%'}),el('i',{className:'warn',style:'width:'+100*n.menunggu/s+'%'}),el('i',{className:'bad',style:'width:'+100*n.gagal/s+'%'})),
@@ -82,8 +86,8 @@ const LUKIS={
   moeis(){
     const g=k.g
     if(!k.sambungan)return [sambungan()]
-    return [el('div',{className:'kad operasi'},el('div',{},el('h2',{},SESI[g.sesi][1]),el('p',{className:'redup'},k.sambungan.demo?'Ini MOEIS rekaan. Anda boleh menandakan murid sendiri di bawah untuk menguji penyelarasan dua hala.':k.simulator?'Ini MOEIS rekaan. Tanda yang anda buat di sini tidak mengubah rekod kehadiran portal; kelas itu dihantar untuk semakan.':'Halaman rasmi KPM. Kata laluan dan sesi kekal pada PC ini.')),
-      el('div',{className:'butang'},!k.simulator&&k.idme.auto&&g.sesi!=='sedia'&&butang('Log masuk automatik',()=>arah('masuk-auto'),{kelas:'utama',ikon:'moeis',mati:g.enjin==='menyelaras'}),!k.simulator&&butang('Akaun idMe',()=>arah('akaun-idme')),butang('Buka semula halaman',()=>arah('buka-moeis'),{ikon:'selaras',mati:g.enjin==='menyelaras'}),butang('Semak sesi',()=>arah('semak-sesi'),{mati:g.enjin==='menyelaras'}))),
+    return [el('div',{className:'kad operasi'},el('div',{},el('h2',{},g.moeisTiada?'MOEIS tidak tersedia':SESI[g.sesi][1]),el('p',{className:'redup'},g.moeisTiada?MOEIS_TIADA+cubaLagi(g):k.sambungan.demo?'Ini MOEIS rekaan. Anda boleh menandakan murid sendiri di bawah untuk menguji penyelarasan dua hala.':k.simulator?'Ini MOEIS rekaan. Tanda yang anda buat di sini tidak mengubah rekod kehadiran portal; kelas itu dihantar untuk semakan.':'Halaman rasmi KPM. Kata laluan dan sesi kekal pada PC ini.')),
+      el('div',{className:'butang'},!k.simulator&&k.idme.auto&&g.sesi!=='sedia'&&!g.moeisTiada&&butang('Log masuk automatik',()=>arah('masuk-auto'),{kelas:'utama',ikon:'moeis',mati:g.enjin==='menyelaras'}),!k.simulator&&butang('Akaun idMe',()=>arah('akaun-idme')),butang('Buka semula halaman',()=>arah('buka-moeis'),{ikon:'selaras',mati:g.enjin==='menyelaras'}),butang('Semak sesi',()=>arah('semak-sesi'),{mati:g.enjin==='menyelaras'}))),
       el('div',{className:'bingkai',id:'bingkai'},'Halaman MOEIS dipaparkan di sini.')]
   },
   aktiviti(){
@@ -106,6 +110,7 @@ const LUKIS={
       k.simulator&&el('div',{className:'kad'},el('h2',{},'Alat ujian'),
         s&&s.demo&&baris('Guru menghantar kehadiran','Kelas baharu atau pembetulan muncul dalam giliran.',butang('Hantar',()=>arah('alat',{nama:'guru'}))),
         s&&s.demo&&baris('Internet terputus','Enjin menunggu dan bersambung semula sendiri.',el('input',{type:'checkbox',role:'switch',className:'suis',checked:k.putus,'aria-label':'Internet terputus',ubah(e){arah('alat',{nama:'putus',hidup:e.target.checked})}})),
+        baris('MOEIS ditutup','Halaman kehadiran simulator memaparkan ralat. Enjin menunggu dan bersambung semula sendiri.',el('input',{type:'checkbox',role:'switch',className:'suis',checked:k.tutup,'aria-label':'MOEIS ditutup',ubah(e){arah('alat',{nama:'tutup',hidup:e.target.checked})}})),
         baris('Tamatkan sesi MOEIS simulator','Enjin berhenti sehingga anda log masuk semula.',butang('Tamatkan',()=>arah('alat',{nama:'tamat'}))),
         s&&s.demo&&baris('Mula semula data rekaan','Semua kelas kembali kepada keadaan asal.',butang('Mula semula',()=>arah('alat',{nama:'asal'}))))]
   }

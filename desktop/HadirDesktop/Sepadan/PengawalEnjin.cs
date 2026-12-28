@@ -4,13 +4,14 @@ namespace HadirDesktop.Sepadan;
 
 public enum KeadaanApi { Belum, Menyambung, Bersambung, Terputus, Dibatalkan }
 public enum KeadaanSesi { Belum, Menyemak, Sedia, Tamat }
-public enum KeadaanEnjin { Dijeda, Menunggu, Menyelaras, MenungguInternet, MenungguSesi, DimatikanPortal, Disekat }
+public enum KeadaanEnjin { Dijeda, Menunggu, Menyelaras, MenungguInternet, MenungguSesi, DimatikanPortal, Disekat, MenungguMoeis }
 
 public sealed record Aktiviti(DateTimeOffset Masa, string Jenis, string Kelas, string Teks);
 
 /// <summary>Gambaran penuh untuk paparan. Tiada token, kod, nama murid atau maklumat log masuk.</summary>
 public sealed record Gambaran(KeadaanApi Api, KeadaanSesi Sesi, KeadaanEnjin Enjin, string? KelasSemasa, StatusPeranti? Status,
-    IReadOnlyList<Tugasan> Kelas, DateTimeOffset? SelarasTerakhir, DateTimeOffset? CubaSemula, int LaporanTertangguh);
+    IReadOnlyList<Tugasan> Kelas, DateTimeOffset? SelarasTerakhir, DateTimeOffset? CubaSemula, int LaporanTertangguh,
+    bool MoeisTiada = false, DateTimeOffset? MoeisCuba = null);
 
 /// <summary>Menjalankan pusingan satu demi satu: mula, jeda, selaras sekarang, undur apabila internet terputus dan sambung semula sendiri.</summary>
 public sealed class PengawalEnjin : IDisposable
@@ -31,6 +32,13 @@ public sealed class PengawalEnjin : IDisposable
     private volatile bool _paksaBaca;
     private bool _maklumSesi, _maklumMoeis;
     private int _gagalTalian;
+    private readonly Func<bool> _masukSendiri;
+    /// <summary>Sela sebelum MOEIS dibuka semula selepas ia didapati tidak tersedia. Portal tetap disemak pada selang biasa.</summary>
+    internal static readonly TimeSpan[] SelangMoeis = [TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(15)];
+    private int _gagalMoeis;
+    // Jam berjalan, bukan jam dinding: pembetulan masa Windows tidak memanjangkan penantian.
+    private long _moeisGagalPada;
+    private volatile bool _moeisSekarang = true;
     private Gambaran _g = new(KeadaanApi.Belum, KeadaanSesi.Belum, KeadaanEnjin.Dijeda, null, null, [], null, null, 0);
 
     public event Action? Berubah;
@@ -38,8 +46,9 @@ public sealed class PengawalEnjin : IDisposable
     public event Action<string, string>? Makluman;
 
     public PengawalEnjin(StorSepadan stor, Func<Sambungan, IPelayanSepadan> portal, Func<Sambungan, IHalamanMoeis> halaman, TimeProvider? masa = null,
-        bool sebenarDibuka = BinaanSepadan.PenghantaranSebenar)
+        bool sebenarDibuka = BinaanSepadan.PenghantaranSebenar, Func<bool>? masukSendiri = null)
     {
+        _masukSendiri = masukSendiri ?? (() => false);
         (_stor, _portal, _halaman, _masa, _sebenarDibuka) = (stor, portal, halaman, masa ?? TimeProvider.System, sebenarDibuka);
         NetworkChange.NetworkAvailabilityChanged += RangkaianBerubah;
     }
@@ -49,7 +58,7 @@ public sealed class PengawalEnjin : IDisposable
     public Sambungan? Sambungan { get; private set; }
     public bool Hidup => _hidup;
 
-    private void RangkaianBerubah(object? s, NetworkAvailabilityEventArgs e) { if (e.IsAvailable) Bangunkan(); }
+    private void RangkaianBerubah(object? s, NetworkAvailabilityEventArgs e) { if (e.IsAvailable) Segarkan(); }
     private void Bangunkan() { try { _bangun.Release(); } catch (SemaphoreFullException) { } }
 
     private void Tukar(Func<Gambaran, Gambaran> f)
@@ -79,6 +88,7 @@ public sealed class PengawalEnjin : IDisposable
         _halamanAktif = null;
         _gagalTalian = 0;
         _maklumSesi = _maklumMoeis = false;
+        (_gagalMoeis, _moeisSekarang) = (0, true);
         if (s is null)
         {
             _hidup = false;
@@ -98,6 +108,7 @@ public sealed class PengawalEnjin : IDisposable
         if (Sambungan is null) return;
         _hidup = true;
         _stor.SimpanTetapan(_stor.BacaTetapan() with { EnjinHidup = true });
+        _moeisSekarang = true;
         Catat("info", "", "Enjin dimulakan.");
         Tukar(g => g with { Enjin = KeadaanEnjin.Menunggu });
         Bangunkan();
@@ -117,11 +128,11 @@ public sealed class PengawalEnjin : IDisposable
     {
         if (Sambungan is null) return;
         _paksaBaca = true;
-        if (!_hidup) Mula(); else Bangunkan();
+        if (!_hidup) Mula(); else Segarkan();
     }
 
-    /// <summary>Jalankan pusingan seterusnya sekarang tanpa mengubah Mula atau Jeda.</summary>
-    public void Segarkan() => Bangunkan();
+    /// <summary>Jalankan pusingan seterusnya sekarang, termasuk mencuba MOEIS semula, tanpa mengubah Mula atau Jeda.</summary>
+    public void Segarkan() { _moeisSekarang = true; Bangunkan(); }
 
     /// <summary>Dipanggil selepas pengguna selesai log masuk atau membuka halaman MOEIS.</summary>
     public async Task SemakSesiAsync()
@@ -132,18 +143,18 @@ public sealed class PengawalEnjin : IDisposable
         try { Tukar(g => g with { Sesi = KeadaanSesi.Menyemak }); 
             await h.SesiSahAsync(CancellationToken.None); // buka halaman kehadiran jika perlu
             var sah = await h.BuktiSesiAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
-            if (sah is { } s) SetSesi(s); else Tukar(g => g with { Sesi = KeadaanSesi.Belum });
+            if (sah is { } s) SetSesi(s); else Tukar(g => g with { Sesi = KeadaanSesi.Belum, MoeisTiada = true });
         }
         // Semakan gagal bukan bukti: Sedia yang lama tidak dipulihkan.
         catch { Tukar(g => g with { Sesi = lama == KeadaanSesi.Tamat ? lama : KeadaanSesi.Belum }); }
         finally { _satu.Release(); }
-        if (Gambaran.Sesi == KeadaanSesi.Sedia && lama != KeadaanSesi.Sedia) { Catat("info", "", "Sesi MOEIS sedia."); Bangunkan(); }
+        if (Gambaran.Sesi == KeadaanSesi.Sedia && lama != KeadaanSesi.Sedia) { Catat("info", "", "Sesi MOEIS sedia."); Segarkan(); }
     }
 
     private void SetSesi(bool sah)
     {
-        if (sah) _maklumSesi = _maklumMoeis = false;
-        Tukar(g => g with { Sesi = sah ? KeadaanSesi.Sedia : KeadaanSesi.Tamat });
+        if (sah) _maklumSesi = false;
+        Tukar(g => g with { Sesi = sah ? KeadaanSesi.Sedia : KeadaanSesi.Tamat, MoeisTiada = false });
     }
 
     private async Task GelungAsync(CancellationToken ct)
@@ -179,28 +190,42 @@ public sealed class PengawalEnjin : IDisposable
                 Tukar(g => g with { Api = KeadaanApi.Bersambung, Status = st, Kelas = ls, Enjin = _hidup ? g.Enjin : KeadaanEnjin.Dijeda });
                 return biasa;
             }
-            Tukar(g => g with { Enjin = KeadaanEnjin.Menyelaras });
             var paksa = _paksaBaca;
             _paksaBaca = false;
-            var r = await _enjin!.PusinganAsync(paksa ? TimeSpan.Zero : TimeSpan.FromMinutes(Math.Clamp(t.BacaSemulaMinit, 5, 240)), ct);
+            var sentuh = _moeisSekarang || _gagalMoeis == 0 || _masa.GetElapsedTime(_moeisGagalPada) >= SelangMoeis[Math.Min(_gagalMoeis, SelangMoeis.Length) - 1];
+            _moeisSekarang = false;
+            if (sentuh) Tukar(g => g with { Enjin = KeadaanEnjin.Menyelaras });
+            var r = await _enjin!.PusinganAsync(paksa ? TimeSpan.Zero : TimeSpan.FromMinutes(Math.Clamp(t.BacaSemulaMinit, 5, 240)), ct, sentuh);
             TalianPulih();
             // Paparan sesi berubah hanya dengan bukti daripada pusingan ini.
             if (r.SesiSah is { } sah) SetSesi(sah);
             else Tukar(g => g.Sesi == KeadaanSesi.Sedia ? g with { Sesi = KeadaanSesi.Belum } : g);
-            if (r.Hasil == HasilPusingan.SesiTamat && !_maklumSesi)
+            // Semasa log masuk automatik masih akan dicuba, pengguna tidak dipanggil.
+            if (r.Hasil == HasilPusingan.SesiTamat && !_maklumSesi && !_masukSendiri())
             {
                 _maklumSesi = true;
                 Catat("amaran", "", "Sesi MOEIS tamat. Enjin menunggu log masuk semula.");
                 Makluman?.Invoke("Log masuk MOEIS diperlukan", "Sesi MOEIS tamat. Buka HADIR Desktop dan log masuk semula.");
             }
-            if (r.Hasil == HasilPusingan.MoeisTiada && !_maklumMoeis)
+            var tiada = r.Hasil == HasilPusingan.MoeisTiada;
+            if (tiada && sentuh)
             {
+                _gagalMoeis++;
+                _moeisGagalPada = _masa.GetTimestamp();
+                var cuba = _masa.GetLocalNow() + SelangMoeis[Math.Min(_gagalMoeis, SelangMoeis.Length) - 1];
+                Tukar(g => g with { MoeisCuba = cuba });
+                if (!_maklumMoeis) Catat("amaran", "", TeksMoeisTiada);
                 _maklumMoeis = true;
-                Catat("amaran", "", "MOEIS tidak memberi halaman kehadiran. Mungkin pelayan MOEIS bermasalah. Dicuba semula sendiri.");
+            }
+            else if (r.Hasil is HasilPusingan.Siap or HasilPusingan.Separa)
+            {
+                if (_maklumMoeis) Catat("info", "", "MOEIS tersedia semula. Penyelarasan disambung.");
+                (_gagalMoeis, _maklumMoeis) = (0, false);
             }
             Tukar(g => g with
             {
                 Api = KeadaanApi.Bersambung, Status = r.Status, Kelas = r.Senarai, LaporanTertangguh = _stor.BacaLaporan().Count,
+                MoeisTiada = tiada, MoeisCuba = tiada ? g.MoeisCuba : null,
                 SelarasTerakhir = r.Hasil == HasilPusingan.Siap ? _masa.GetLocalNow() : g.SelarasTerakhir,
                 Enjin = !_hidup ? KeadaanEnjin.Dijeda : r.Hasil switch
                 {
@@ -208,6 +233,7 @@ public sealed class PengawalEnjin : IDisposable
                     HasilPusingan.DimatikanPortal => KeadaanEnjin.DimatikanPortal,
                     HasilPusingan.SaluranDisekat => KeadaanEnjin.Disekat,
                     HasilPusingan.Dijeda => KeadaanEnjin.Dijeda,
+                    HasilPusingan.MoeisTiada => KeadaanEnjin.MenungguMoeis,
                     _ => KeadaanEnjin.Menunggu,
                 },
             });
@@ -238,6 +264,8 @@ public sealed class PengawalEnjin : IDisposable
             return biasa;
         }
     }
+
+    public const string TeksMoeisTiada = "Perkhidmatan MOEIS tidak tersedia buat sementara waktu. Penyelarasan akan disambung semula secara automatik.";
 
     private async Task<bool> MasihSahAsync(CancellationToken ct)
     {

@@ -30,6 +30,8 @@ public sealed record TetapanSepadan
     public bool MulaDulang { get; init; }
     /// <summary>PC ini dipasang daripada portal SePadan; jangan kembali ke paparan 1.0.x.</summary>
     public bool SepadanDipilih { get; init; }
+    /// <summary>Mula bersama Windows sudah dihidupkan sekali oleh aplikasi atau ditukar oleh pengguna; pilihan pengguna tidak ditimpa.</summary>
+    public bool AutostartDitetapkan { get; init; }
 }
 
 /// <summary>

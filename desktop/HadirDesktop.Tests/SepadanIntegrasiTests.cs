@@ -348,7 +348,9 @@ public class SepadanIntegrasiTests
         using var f = new FolderSementara();
         var stor = new StorSepadan(f.Laluan);
         stor.SimpanTetapan(new() { Tema = "terang" });
-        using var t = new TetingkapSepadan(stor) { StartPosition = FormStartPosition.Manual, Location = new(-6000, 0), ShowInTaskbar = false };
+        var run = new RunPalsu();
+        run.Tulis(BinaanSepadan.NamaFolder, "\"C:\\lama\\HadirDesktop.exe\""); // entri 1.0.x tanpa --dulang
+        using var t = new TetingkapSepadan(stor, run: run) { StartPosition = FormStartPosition.Manual, Location = new(-6000, 0), ShowInTaskbar = false };
         t.Tunjuk();
         async Task Tunggu(Func<Task<bool>> s, string apa) { for (var i = 0; i < 600; i++) { if (await s()) return; await Task.Delay(100); } Assert.Fail("Tamat masa: " + apa); }
         async Task<string> Js(string js) => t.PaparanUi.CoreWebView2 is { } w ? JsonSerializer.Deserialize<string?>(await w.ExecuteScriptAsync("String(" + js + ")")) ?? "" : "";
@@ -372,6 +374,13 @@ public class SepadanIntegrasiTests
         await t.SambungAsync(PortalDemo.Sambungan);
         await Tunggu(async () => (await Js("document.body.innerText")).Contains("Kelas hari ini"), "papan pemuka");
         await Tangkap("02-utama-dijeda");
+        // Sambungan pertama menghidupkan Mula bersama Windows ke dulang; pilihan pengguna selepas itu tidak ditimpa.
+        Assert.EndsWith("\" --dulang", run.Baca(BinaanSepadan.NamaFolder));
+        Assert.DoesNotContain("lama", run.Baca(BinaanSepadan.NamaFolder));
+        await Js("arah('tetapan',{autostart:false})");
+        await Tunggu(() => Task.FromResult(run.Baca(BinaanSepadan.NamaFolder) is null), "autostart dimatikan");
+        await t.SambungAsync(PortalDemo.Sambungan);
+        Assert.Null(run.Baca(BinaanSepadan.NamaFolder));
         // Keadaan berubah semasa butang ditekan: butang yang sama mesti kekal sehingga penunjuk dilepaskan.
         await Js("(window.b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Mula'),b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})))");
         t.Enjin.Catat("info", "", "Perubahan semasa menekan.");
@@ -389,6 +398,19 @@ public class SepadanIntegrasiTests
         await Tunggu(() => Task.FromResult(t.Enjin.Gambaran.Kelas.Count(k => k.Status == "berjaya") == 4), "empat kelas selesai");
         await Js("pergi('utama')");
         await Tangkap("05-utama-selesai");
+        // MOEIS ditutup: teks yang diminta Owner, halaman tidak dimuat semula tanpa henti, kemudian pulih sendiri.
+        var muat = 0;
+        t.PaparanMoeis.CoreWebView2.NavigationStarting += (_, _) => muat++;
+        t.Ruang.Sim!.Tutup = true;
+        t.Enjin.SelarasSekarang();
+        await Tunggu(async () => (await Js("document.body.innerText")).Contains(PengawalEnjin.TeksMoeisTiada), "MOEIS ditutup");
+        await Task.Delay(4000);
+        Assert.InRange(muat, 1, 4);
+        Assert.Equal(KeadaanEnjin.MenungguMoeis, t.Enjin.Gambaran.Enjin);
+        await Tangkap("13-moeis-tutup");
+        t.Ruang.Sim!.Tutup = false;
+        t.Enjin.Segarkan();
+        await Tunggu(async () => t.Enjin.Gambaran.Sesi == KeadaanSesi.Sedia && !(await Js("document.querySelector('#isi').innerText")).Contains("Menunggu MOEIS"), "MOEIS pulih");
         await Js("document.querySelector('#tanya').click()");
         await Tangkap("06-bantuan");
         await Js("pergi('penyelarasan')"); await Tangkap("07-penyelarasan");
@@ -409,6 +431,14 @@ public class SepadanIntegrasiTests
         Assert.False(File.Exists(Path.Combine(f.Laluan, "simulator.dat")));
         Assert.Equal(PortalDemo.Sambungan, stor.BacaSambungan());
     });
+
+    private sealed class RunPalsu : IRegistryRunKey
+    {
+        private readonly Dictionary<string, string> _n = new();
+        public string? Baca(string nama) => _n.GetValueOrDefault(nama);
+        public void Tulis(string nama, string nilai) => _n[nama] = nilai;
+        public void Padam(string nama) => _n.Remove(nama);
+    }
 
     private static async Task<System.Drawing.Bitmap> Gambar(WebView2 w)
     {

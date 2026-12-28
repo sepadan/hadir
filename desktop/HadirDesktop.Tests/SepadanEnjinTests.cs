@@ -382,6 +382,7 @@ public class SepadanEnjinTests
         await p.SekaliAsync(default);
         Assert.Equal(KeadaanSesi.Belum, p.Gambaran.Sesi);
         d.Halaman.SesiRalat = false;
+        p.Segarkan(); // tanpa ini PC menunggu sela MOEIS
         await p.SekaliAsync(default);
         // Semakan manual yang gagal tidak memulihkan Sedia yang lama.
         Assert.Equal(KeadaanSesi.Sedia, p.Gambaran.Sesi);
@@ -428,15 +429,143 @@ public class SepadanEnjinTests
         await p.TutupAsync();
         p.Mula();
         await p.SekaliAsync(default); await p.SekaliAsync(default);
-        Assert.Equal((KeadaanSesi.Belum, KeadaanEnjin.Menunggu, 0), (p.Gambaran.Sesi, p.Gambaran.Enjin, makluman));
-        Assert.Single(p.Aktiviti, a => a.Teks.StartsWith("MOEIS tidak memberi halaman kehadiran"));
+        Assert.Equal((KeadaanSesi.Belum, KeadaanEnjin.MenungguMoeis, 0), (p.Gambaran.Sesi, p.Gambaran.Enjin, makluman));
+        Assert.True(p.Gambaran.MoeisTiada);
+        Assert.Equal(0, d.Halaman.MasukDipanggil); // log masuk semula tidak membantu apabila MOEIS ditutup
+        Assert.Single(p.Aktiviti, a => a.Teks == PengawalEnjin.TeksMoeisTiada);
         Assert.DoesNotContain(p.Aktiviti, a => a.Teks.StartsWith("Sesi MOEIS tamat"));
         Assert.DoesNotContain("klaim", d.Portal.Panggilan);
         await p.SemakSesiAsync();
         Assert.Equal(KeadaanSesi.Belum, p.Gambaran.Sesi);
         d.Halaman.PelayanRosak = false;
+        p.Segarkan();
         await p.SekaliAsync(default);
         Assert.Equal((KeadaanSesi.Sedia, "berjaya"), (p.Gambaran.Sesi, await d.Status(K1)));
+    }
+
+    private sealed class Jam : TimeProvider
+    {
+        public TimeSpan Lalu;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Lalu.Ticks;
+    }
+
+    /// <summary>Pengawal yang gelungnya sudah dihentikan: pusingan dijalankan satu demi satu oleh ujian.</summary>
+    private static async Task<PengawalEnjin> BuatPengawal(Dunia d, Jam jam, Func<bool>? masukSendiri = null)
+    {
+        d.Demo.Terputus = true;
+        d.Stor.SimpanTetapan(new() { EnjinHidup = true });
+        var p = new PengawalEnjin(d.Stor, _ => d.Portal, _ => d.Halaman, jam, masukSendiri: masukSendiri);
+        await p.PasangAsync(PortalDemo.Sambungan);
+        for (var i = 0; i < 400 && p.Gambaran.CubaSemula is null; i++) await Task.Delay(25);
+        await p.TutupAsync();
+        d.Demo.Terputus = false;
+        p.Mula();
+        d.Portal.Panggilan.Clear();
+        return p;
+    }
+
+    /// <summary>Codex 28 Disember: tab kehadiran lama masih kelihatan, kemudian MOEIS ditutup di tengah pusingan.</summary>
+    [Theory]
+    [InlineData("buka-pertama", 0, "lepas:halaman-tidak-sedia")] [InlineData("buka-kedua", 1, "lepas:halaman-tidak-sedia")]
+    [InlineData("isi-borang", 0, "lepas:lapuk")] [InlineData("selepas-simpan", 0, "selesai:tersimpan")]
+    public async Task MoeisDitutup_TengahPusingan_BerhentiSerta_TiadaTugasanHilang_SimpanSekali(string saat, int siap, string akhir)
+    {
+        using var d = new Dunia();
+        var jam = new Jam();
+        using var p = await BuatPengawal(d, jam);
+        bool Tutup() => d.Halaman.PelayanRosak = true;
+        if (saat == "buka-pertama") d.Halaman.BukaGagal = Tutup;
+        if (saat == "buka-kedua") d.Halaman.BukaGagal = () => d.Halaman.Kelas.Values.Any(h => h.Disahkan) && d.Portal.Panggilan.Count(x => x == "klaim") == 2 && Tutup();
+        if (saat == "isi-borang") d.Halaman.UbahGagal = Tutup;
+        if (saat == "selepas-simpan") d.Halaman.SelepasSimpan = () => Tutup();
+        await p.SekaliAsync(default);
+        var g = p.Gambaran;
+        Assert.Equal((KeadaanEnjin.MenungguMoeis, true, (DateTimeOffset?)null), (g.Enjin, g.MoeisTiada, g.SelarasTerakhir));
+        Assert.NotEqual(KeadaanSesi.Sedia, g.Sesi);
+        Assert.NotNull(g.MoeisCuba);
+        Assert.Equal(siap + 1, d.Portal.Panggilan.Count(x => x == "klaim")); // kelas lain tidak dicuba satu demi satu
+        Assert.Contains(akhir, d.Portal.Panggilan);
+        Assert.Equal(siap, d.Portal.Panggilan.Count(x => x == "selesai:berjaya"));
+        Assert.Equal(saat == "selepas-simpan" ? 1 : 0, g.Kelas.Count(k => k.Status == "tersimpan"));
+        Assert.Equal(4 - siap - (saat == "selepas-simpan" ? 1 : 0), g.Kelas.Count(k => k.Status == "menunggu"));
+
+        (d.Halaman.PelayanRosak, d.Halaman.BukaGagal, d.Halaman.UbahGagal, d.Halaman.SelepasSimpan) = (false, null, null, null);
+        jam.Lalu += PengawalEnjin.SelangMoeis[0];
+        await p.SekaliAsync(default);
+        g = p.Gambaran;
+        Assert.Equal((KeadaanEnjin.Menunggu, KeadaanSesi.Sedia, false), (g.Enjin, g.Sesi, g.MoeisTiada));
+        Assert.NotNull(g.SelarasTerakhir);
+        Assert.All(g.Kelas, k => Assert.Equal("berjaya", k.Status));
+        Assert.All(g.Kelas, k => Assert.Equal(1, d.H(k.Kelas).Simpanan));
+        Assert.Contains(p.Aktiviti, a => a.Teks.StartsWith("MOEIS tersedia semula"));
+    }
+
+    [Fact]
+    public async Task MoeisDitutup_SelaMeningkat_PortalTetapDisemak_TiadaLogMasuk_ButangMencubaSegera()
+    {
+        using var d = new Dunia();
+        var jam = new Jam();
+        using var p = await BuatPengawal(d, jam);
+        d.Halaman.Masuk = () => true;
+        d.Halaman.PelayanRosak = true;
+        var semak = 0;
+        d.Halaman.SemakSesi = () => semak++;
+        await p.SekaliAsync(default);
+        Assert.Equal(1, semak);
+        foreach (var s in PengawalEnjin.SelangMoeis.Append(PengawalEnjin.SelangMoeis[^1]))
+        {
+            jam.Lalu += s - TimeSpan.FromSeconds(1);
+            var (n, portal) = (semak, d.Portal.Panggilan.Count(x => x == "senarai"));
+            await p.SekaliAsync(default);
+            Assert.Equal((n, KeadaanEnjin.MenungguMoeis), (semak, p.Gambaran.Enjin));
+            Assert.True(d.Portal.Panggilan.Count(x => x == "senarai") > portal);
+            jam.Lalu += TimeSpan.FromSeconds(1);
+            await p.SekaliAsync(default);
+            Assert.Equal(n + 1, semak);
+        }
+        p.SelarasSekarang();
+        var m = semak;
+        await p.SekaliAsync(default);
+        Assert.Equal((m + 1, 0), (semak, d.Halaman.MasukDipanggil));
+        Assert.DoesNotContain("klaim", d.Portal.Panggilan);
+        Assert.Single(p.Aktiviti, a => a.Teks == PengawalEnjin.TeksMoeisTiada);
+    }
+
+    /// <summary>Satu kelas sahaja yang gagal dibuka sedangkan sesi sah: kelas lain diteruskan, dan pusingan tidak didakwa lengkap.</summary>
+    [Fact]
+    public async Task SatuKelasTidakDibuka_KelasLainDiteruskan_BukanMoeisDitutup()
+    {
+        using var d = new Dunia();
+        using var p = await BuatPengawal(d, new Jam());
+        var n = 0;
+        d.Halaman.BukaGagal = () => ++n == 1;
+        await p.SekaliAsync(default);
+        Assert.Equal((KeadaanEnjin.Menunggu, false, (DateTimeOffset?)null), (p.Gambaran.Enjin, p.Gambaran.MoeisTiada, p.Gambaran.SelarasTerakhir));
+        Assert.Equal(3, p.Gambaran.Kelas.Count(k => k.Status == "berjaya"));
+        await p.SekaliAsync(default);
+        Assert.NotNull(p.Gambaran.SelarasTerakhir);
+        Assert.All(p.Gambaran.Kelas, k => Assert.Equal("berjaya", k.Status));
+    }
+
+    /// <summary>Selepas PC dihidupkan: sesi tamat, log masuk sendiri, dan pengguna dipanggil hanya apabila aplikasi tidak lagi boleh mencuba.</summary>
+    [Fact]
+    public async Task SesiTamat_LogMasukSendiri_PenggunaDipanggilHanyaJikaPerlu()
+    {
+        using var d = new Dunia();
+        var boleh = true;
+        using var p = await BuatPengawal(d, new Jam(), () => boleh);
+        var makluman = 0;
+        p.Makluman += (_, _) => makluman++;
+        d.Halaman.Sesi = false;
+        await p.SekaliAsync(default);
+        Assert.Equal((KeadaanEnjin.MenungguSesi, 0, 1), (p.Gambaran.Enjin, makluman, d.Halaman.MasukDipanggil));
+        boleh = false;
+        await p.SekaliAsync(default);
+        Assert.Equal(1, makluman);
+        d.Halaman.Masuk = () => d.Halaman.Sesi = true;
+        await p.SekaliAsync(default);
+        Assert.All(p.Gambaran.Kelas, k => Assert.Equal("berjaya", k.Status));
     }
 
     [Fact]

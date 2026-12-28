@@ -15,31 +15,42 @@ public sealed class LogMasukMoeis
     private readonly Action<string, string> _catat;
     private readonly SemaphoreSlim _satu = new(1, 1);
     private volatile bool _perluManusia;
+    private readonly TimeProvider _masa;
+    /// <summary>Sela selepas log masuk gagal bagi sebab sementara, supaya idMe tidak diminta setiap minit.</summary>
+    internal static readonly TimeSpan[] Selang = [TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(30)];
+    private int _gagal;
+    private long _gagalPada;
 
     public IdMeLoginManager Pengurus { get; }
     /// <summary>Aliran sedang mengawal halaman; navigasinya bukan tindakan pengguna.</summary>
     public bool Berjalan => _satu.CurrentCount == 0;
     public bool Automatik => _tetapan.Baca().LoginAuto && _akaun.Ada();
     public bool PerluManusia => _perluManusia;
+    /// <summary>Aplikasi akan mencuba lagi sendiri; pengguna tidak perlu log masuk.</summary>
+    public bool AkanCuba => Automatik && !_perluManusia;
+    private bool Menunggu => _gagal > 0 && _masa.GetElapsedTime(_gagalPada) < Selang[Math.Min(_gagal, Selang.Length) - 1];
 
     /// <param name="catat">(jenis, teks) untuk Aktiviti. Tiada nilai kredensial.</param>
-    public LogMasukMoeis(IKredensialIdMeStore akaun, IIdMeLoginSettingsStore tetapan, PenolakanKredensialStateStore penolakan, IIdMeLoginDom dom, IMarshalUi ui, Action<string, string> catat)
+    public LogMasukMoeis(IKredensialIdMeStore akaun, IIdMeLoginSettingsStore tetapan, PenolakanKredensialStateStore penolakan, IIdMeLoginDom dom, IMarshalUi ui, Action<string, string> catat, TimeProvider? masa = null)
     {
+        _masa = masa ?? TimeProvider.System;
         (_akaun, _tetapan, _dom, _ui, _catat) = (akaun, tetapan, dom, ui, catat);
         Pengurus = new IdMeLoginManager(akaun.Ada, () => IdMeLoginFlow.JalankanAsync(dom, akaun.Baca(), tetapan.Baca().BenarkanTerusTanpaFrasa),
             new PenjagaPenolakanKredensial(penolakan.Baca, penolakan.Tulis, () => HadPenolakan));
     }
 
-    /// <summary>Satu cubaan bagi satu pusingan enjin. Kegagalan sementara dicuba pada pusingan berikutnya.</summary>
+    /// <summary>Paling banyak satu cubaan bagi satu pusingan enjin. Kegagalan sementara dicuba semula mengikut <see cref="Selang"/>.</summary>
     public async Task<bool> CubaAsync()
     {
-        if (_perluManusia || !Automatik || !await _satu.WaitAsync(0)) return false;
+        if (_perluManusia || !Automatik || Menunggu || !await _satu.WaitAsync(0)) return false;
         try
         {
             _catat("info", "Log masuk MOEIS automatik.");
             // Adaptor lama menyentuh CoreWebView2 terus, jadi keseluruhan aliran berjalan pada benang UI.
             var h = await _ui.JalankanAsync(Pengurus.CubaSekaliAsync);
-            if (h.Kelas == IdMeLoginSafety.KelasLogin.Berjaya) return true;
+            if (h.Kelas == IdMeLoginSafety.KelasLogin.Berjaya) { _gagal = 0; return true; }
+            _gagal++;
+            _gagalPada = _masa.GetTimestamp();
             _perluManusia = h.Kelas == IdMeLoginSafety.KelasLogin.PerluManusia;
             _catat("amaran", h.Status switch
             {
@@ -49,6 +60,7 @@ public sealed class LogMasukMoeis
                 "kunci-tiada" => "Frasa keselamatan idMe tidak dapat dibaca. Log masuk sendiri.",
                 "perlu-manusia" => "idMe meminta OTP atau CAPTCHA. Log masuk sendiri.",
                 "tiada-kredensial" => "Akaun idMe tidak lengkap. Lengkapkan dalam Akaun idMe.",
+                "handoff-moeis-gagal" => "Log masuk idMe berjaya, tetapi halaman kehadiran MOEIS belum dapat dibuka. Dicuba semula nanti.",
                 _ => "Log masuk MOEIS belum berjaya (" + h.Status + "). Dicuba semula nanti.",
             });
             return false;
@@ -66,5 +78,8 @@ public sealed class LogMasukMoeis
     }
 
     /// <summary>Sesi sah semula, akaun ditukar atau pengguna menekan Cuba lagi.</summary>
-    public void Benarkan() => _perluManusia = false;
+    public void Benarkan() { _perluManusia = false; Segera(); }
+
+    /// <summary>PC baru bangun daripada tidur: jangan tunggu baki sela.</summary>
+    public void Segera() => _gagal = 0;
 }

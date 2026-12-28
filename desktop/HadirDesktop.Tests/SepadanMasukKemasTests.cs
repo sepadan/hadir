@@ -29,8 +29,14 @@ public sealed class SepadanMasukKemasTests : IDisposable
         public void Simpan(IdMeLoginTetapan t) => throw new NotSupportedException();
     }
     private readonly List<string> _catat = [];
-    private LogMasukMoeis Buat(PalsuIdMeLoginDom dom, bool auto = true) =>
-        new(new Akaun(), new Tetapan(auto), new PenolakanKredensialStateStore(Path.Combine(_f, "tolak.json")), dom, MarshalUiTerus.Contoh, (_, t) => _catat.Add(t));
+    private sealed class Jam : TimeProvider
+    {
+        public TimeSpan Lalu;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Lalu.Ticks;
+    }
+    private LogMasukMoeis Buat(PalsuIdMeLoginDom dom, bool auto = true, TimeProvider? masa = null) =>
+        new(new Akaun(), new Tetapan(auto), new PenolakanKredensialStateStore(Path.Combine(_f, "tolak.json")), dom, MarshalUiTerus.Contoh, (_, t) => _catat.Add(t), masa);
 
     [Fact]
     public async Task LogMasuk_HanyaApabilaDihidupkan_DanTidakMencatatRahsia()
@@ -65,6 +71,30 @@ public sealed class SepadanMasukKemasTests : IDisposable
         var dom = new PalsuIdMeLoginDom { Sesi = new("kredensial-ditolak", "idme.moe.gov.my", "") };
         for (var i = 0; i < 5; i++) { var m = Buat(dom); await m.CubaAsync(); }
         Assert.Equal(LogMasukMoeis.HadPenolakan, dom.IsiPenggunaDipanggil);
+    }
+
+    [Fact]
+    public async Task LogMasuk_GagalSementara_MenungguSela_BukanSetiapPusingan()
+    {
+        var dom = new PalsuIdMeLoginDom { Lanjut = new(false, "belum-sedia") };
+        var jam = new Jam();
+        var m = Buat(dom, masa: jam);
+        Assert.False(await m.CubaAsync());
+        Assert.True(m.AkanCuba);
+        foreach (var s in LogMasukMoeis.Selang)
+        {
+            var n = dom.NavigasiDipanggil;
+            jam.Lalu += s - TimeSpan.FromSeconds(1);
+            Assert.False(await m.CubaAsync());
+            Assert.Equal(n, dom.NavigasiDipanggil);
+            jam.Lalu += TimeSpan.FromSeconds(1);
+            Assert.False(await m.CubaAsync());
+            Assert.True(dom.NavigasiDipanggil > n);
+        }
+        dom.Lanjut = new(true);
+        Assert.False(await m.CubaAsync());
+        m.Segera(); // PC bangun daripada tidur
+        Assert.True(await m.CubaAsync());
     }
 
     // ---------- kemas kini ----------

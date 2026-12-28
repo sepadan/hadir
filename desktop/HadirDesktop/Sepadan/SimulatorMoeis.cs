@@ -36,6 +36,8 @@ public sealed class SimulatorMoeis
         catch { _d = new(); }
     }
 
+    /// <summary>MOEIS ditutup: halaman ralat dengan kod HTTP 200, seperti MOEIS sebenar pada 28 Disember 2026.</summary>
+    public volatile bool Tutup;
     public bool Sesi { get { lock (_kunci) return _d.Sesi; } set { lock (_kunci) { _d.Sesi = value; Simpan(); } } }
     public void Kosongkan() { lock (_kunci) { _d = new(); if (_fail is not null) File.Delete(_fail); } }
 
@@ -82,6 +84,7 @@ public sealed class SimulatorMoeis
         lock (_kunci)
         {
             var laluan = u.AbsolutePath;
+            if (Tutup) return laluan == "/kehadiran" ? (200, "text/html; charset=utf-8", "<title>MOEIS</title><h1>500</h1><p>Error 500 - Internal Server Error.</p>") : (500, "application/json", "null");
             if (laluan == "/kehadiran") return (200, "text/html; charset=utf-8", SumberTerbenam.Teks(_d.Sesi ? "simulator.html" : "simulator-masuk.html"));
             if (laluan == "/masuk" && kaedah == "POST") { Sesi = true; return (200, "application/json", "true"); }
             if (!_d.Sesi) return (401, "application/json", "null");

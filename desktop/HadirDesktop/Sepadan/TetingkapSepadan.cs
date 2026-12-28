@@ -49,18 +49,22 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
     internal WebView2 PaparanMoeis => _moeis;
     internal RuangUjian Ruang => _ruang;
 
-    public TetingkapSepadan(StorSepadan? stor = null, bool mulaTersembunyi = false)
+    private readonly bool _uruskanAutostart;
+
+    /// <param name="run">Ujian sahaja: pengganti kunci Run Windows.</param>
+    public TetingkapSepadan(StorSepadan? stor = null, bool mulaTersembunyi = false, IRegistryRunKey? run = null)
     {
         _stor = stor ?? new StorSepadan();
         _mulaTersembunyi = mulaTersembunyi;
-        _autostart = new AutostartManager(new RegistryRunKey(), "\"" + Environment.ProcessPath + "\" --dulang", BinaanSepadan.NamaFolder);
+        _autostart = new AutostartManager(run ?? new RegistryRunKey(), "\"" + Environment.ProcessPath + "\" --dulang", BinaanSepadan.NamaFolder);
         _ruang = new RuangUjian(_stor.Folder);
-        _enjin = new PengawalEnjin(_stor, s => _ruang.Portal(s, _http), s => new HalamanMoeisWebView2(() => _moeis.CoreWebView2, this, s.Saluran == "ujian", MasukAutoAsync));
+        _enjin = new PengawalEnjin(_stor, s => _ruang.Portal(s, _http), s => new HalamanMoeisWebView2(() => _moeis.CoreWebView2, this, s.Saluran == "ujian", MasukAutoAsync), masukSendiri: () => _masuk!.AkanCuba && _enjin!.Sambungan?.Saluran != "ujian");
         _masuk = new LogMasukMoeis(_akaun, _tetapanIdMe, new PenolakanKredensialStateStore(), new WebView2IdMeLoginDom(() => _moeis.CoreWebView2), this, (j, t) => _enjin.Catat(j, "", t));
         _kemas = new KemasKiniSepadan(_httpKemas, _stor, FolderPasang, VersiAplikasi.Versi);
         _pemasaKemas.Tick += async (_, _) => await KemasAutoAsync();
         // Hanya pemasangan sebenar mengemas kini dirinya; ujian menggunakan folder sementara.
         _pemasaKemas.Enabled = !BinaanSepadan.Ujian && _stor.Folder == BinaanSepadan.FolderData();
+        _uruskanAutostart = _pemasaKemas.Enabled || run is not null;
 
         Text = BinaanSepadan.NamaPaparan;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -149,7 +153,14 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
         m.LaunchingExternalUriScheme += (_, e) => e.Cancel = true;
         m.DownloadStarting += (_, e) => e.Cancel = true;
         m.NavigationCompleted += async (_, _) => await SelepasNavigasiAsync();
-        m.ProcessFailed += (_, e) => { if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) m.Reload(); };
+        m.ProcessFailed += (_, e) =>
+        {
+            if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) m.Reload();
+            // Kawalan ini tidak boleh digunakan lagi; beritahu pengguna, bukan menunggu MOEIS tanpa henti.
+            if (e.ProcessFailedKind != CoreWebView2ProcessFailedKind.BrowserProcessExited) return;
+            _enjin.Catat("gagal", "", "Paparan MOEIS terhenti. Klik kanan ikon HADIR Desktop, pilih Keluar, kemudian buka semula.");
+            _dulang.ShowBalloonTip(8000, "Buka semula HADIR Desktop", "Paparan MOEIS terhenti.", ToolTipIcon.Warning);
+        };
 
         await SambungAsync(_stor.BacaSambungan());
         if (_stor.AdaFailSambungan && _enjin.Sambungan is null)
@@ -178,9 +189,28 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
     {
         if (s is not null) _ruang.Sediakan(s, _moeis.CoreWebView2);
         await _enjin.PasangAsync(s);
+        if (s is not null) PastikanAutostart();
         // Selepas enjin lama berhenti, supaya ia tidak menulis semula data simulator.
         if (s?.Saluran != "ujian") _ruang.Lepas();
         BukaMoeis();
+    }
+
+    /// <summary>
+    /// Sambungan pertama menghidupkan Mula bersama Windows, sekali sahaja. Selepas itu pilihan pengguna dikekalkan dan hanya laluan entri
+    /// sedia ada dibetulkan.
+    /// </summary>
+    private void PastikanAutostart()
+    {
+        if (!_uruskanAutostart) return;
+        try
+        {
+            if (_stor.BacaTetapan().AutostartDitetapkan) { _autostart.Segar(); return; }
+            _autostart.Daftar();
+            _stor.SimpanTetapan(_stor.BacaTetapan() with { AutostartDitetapkan = true });
+            _enjin.Catat("info", "", "HADIR Desktop akan dibuka bersama Windows. Ia boleh ditukar dalam Tetapan.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
+        { _enjin.Catat("amaran", "", "Mula bersama Windows tidak dapat dihidupkan pada PC ini."); }
     }
 
     private void BukaMoeis()
@@ -246,7 +276,7 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
     {
         if (a.Autostart is bool m) { if (m) _autostart.Daftar(); else _autostart.Buang(); }
         var t = _stor.BacaTetapan();
-        _stor.SimpanTetapan(t with { Tema = a.Tema is "terang" or "gelap" or "sistem" ? a.Tema : t.Tema, SelangSaat = a.SelangSaat ?? t.SelangSaat, BacaSemulaMinit = a.BacaSemulaMinit ?? t.BacaSemulaMinit, KemasKiniAuto = a.KemasKiniAuto ?? t.KemasKiniAuto });
+        _stor.SimpanTetapan(t with { AutostartDitetapkan = t.AutostartDitetapkan || a.Autostart is not null, Tema = a.Tema is "terang" or "gelap" or "sistem" ? a.Tema : t.Tema, SelangSaat = a.SelangSaat ?? t.SelangSaat, BacaSemulaMinit = a.BacaSemulaMinit ?? t.BacaSemulaMinit, KemasKiniAuto = a.KemasKiniAuto ?? t.KemasKiniAuto });
         Tema();
         HantarKeadaan();
     }
@@ -265,6 +295,7 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
     {
         var (sim, demo) = (_ruang.Sim!, _ruang.Demo);
         if (a.Nama == "tamat") { sim.Sesi = false; BukaMoeis(); }
+        if (a.Nama == "tutup") { sim.Tutup = a.Hidup == true; _enjin.Segarkan(); HantarKeadaan(); }
         if (demo is null) return;
         if (a.Nama == "guru") { var k = demo.GuruHantar(); Kirim(new { jenis = "maklum", teks = k.Length > 0 ? "Guru menghantar kehadiran " + k + "." : "Semua kelas masih dalam giliran." }); _enjin.Segarkan(); }
         if (a.Nama == "putus") { demo.Terputus = a.Hidup == true; _enjin.Segarkan(); HantarKeadaan(); }
@@ -329,7 +360,7 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
             if (_kemasSedia is { } k && _enjin.Gambaran.Enjin != KeadaanEnjin.Menyelaras && ActiveForm is null && _kemas.BolehAutomatik(k.T))
             { _kemasSedia = null; await PasangKemasAsync(k.T, k.Fail); }
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException) { /* dicuba semula pada semakan berikutnya */ }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException) { _semakKemas = DateTime.UtcNow.AddMinutes(15); /* contohnya internet belum sedia semasa Windows bermula */ }
         finally { _kemasSibuk = false; }
     }
 
@@ -368,8 +399,8 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
             tetapan = new { t.Tema, t.SelangSaat, t.BacaSemulaMinit, t.KemasKiniAuto, autostart = _autostart.Ada() },
             aktiviti = _enjin.Aktiviti,
             binaan = new { versi = VersiAplikasi.Versi, ujian = BinaanSepadan.Ujian, sebenar = BinaanSepadan.PenghantaranSebenar },
-            idme = new { ada = _akaun.Ada(), auto = _masuk.Automatik },
-            simulator = s?.Saluran == "ujian", putus = _ruang.Demo?.Terputus == true,
+            idme = new { ada = _akaun.Ada(), auto = _masuk.Automatik, cuba = _masuk.AkanCuba },
+            simulator = s?.Saluran == "ujian", putus = _ruang.Demo?.Terputus == true, tutup = _ruang.Sim?.Tutup == true,
         });
     }
 
@@ -383,7 +414,7 @@ public sealed class TetingkapSepadan : Form, IMarshalUi
         return tcs.Task;
     }
 
-    private void Kuasa(object s, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) _enjin.Segarkan(); }
+    private void Kuasa(object s, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) { _masuk.Segera(); _enjin.Segarkan(); } }
     private void TemaWindows(object s, UserPreferenceChangedEventArgs e) { if (e.Category == UserPreferenceCategory.General && IsHandleCreated) BeginInvoke(Tema); }
 
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr h, int ciri, ref int nilai, int saiz);

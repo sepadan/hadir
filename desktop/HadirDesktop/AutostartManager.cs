@@ -77,4 +77,7 @@ public sealed class AutostartManager : IAutostartManager
     public void Daftar() => _kunci.Tulis(_nama, _laluanExe);
 
     public void Buang() => _kunci.Padam(_nama);
+
+    /// <summary>Entri lama tanpa --dulang atau ke laluan lain dibetulkan. Entri yang tiada tidak dicipta.</summary>
+    public void Segar() { if (_kunci.Baca(_nama) is { } n && n != _laluanExe) Daftar(); }
 }

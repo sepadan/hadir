@@ -1,6 +1,16 @@
 # HADIR Desktop — Progress (iteration 2 / Phase 1 hardening)
 
-## 2.1.2 (keluaran draf, menggantikan 2.1.1) — 28 Disember 2026
+## 2.1.3 (keluaran draf, menggantikan 2.1.2) — 28 Disember 2026
+
+- MOEIS ditutup: mesej yang diminta Owner, sela cubaan 2 hingga 15 minit, tiada log masuk berulang, tiada tugasan hilang.
+- Gangguan di tengah pusingan (senario tambahan Codex) menghentikan pusingan dan tidak lagi mengemas kini masa penyelarasan terakhir.
+- Mula bersama Windows dihidupkan sekali selepas sambungan pertama; pilihan pengguna dikekalkan.
+- Semakan kemas kini yang gagal dicuba semula selepas 15 minit, bukan enam jam.
+- Ujian baca sahaja diulang 9:13 dan 9:46 pagi: log masuk dan dashboard berjaya, halaman kehadiran masih Error 500.
+- `dotnet test`: 1292 lulus, dua larian berturut-turut.
+- `PASANG.cmd` daripada zip 2.1.3 diuji dalam folder terasing (exe salinan ujian): pemasangan baharu, naik taraf 1.0.25 dan pasang semula semasa aplikasi hidup. Kemas kini automatik 2.1.2 ke 2.1.3 berjaya; exe rosak memulihkan 2.1.2. Data dan tetapan kekal.
+
+## 2.1.2 (draf, digantikan) — 28 Disember 2026
 
 - Baki P2 Codex: semakan sesi yang tamat atau tidak pasti membatalkan bukti lama, termasuk masa halaman dimuat. Semakan manual yang gagal tidak memulihkan "Sesi sedia".
 - Ujian baca sahaja pada MOEIS sebenar: log masuk idMe dan SSO ke dashboard MOEIS berjaya, tetapi halaman kehadiran membalas Error 500 dengan kod HTTP 200. Tiada kelas dibaca dan tiada data dihantar.

@@ -82,12 +82,11 @@ public class SkripPemasangTests
     }
 
     [Fact]
-    public void SetupPs1_Autostart_DefaultMati_KunciRun()
+    public void SetupPs1_TidakBertanya_DanTidakMenimpaPilihanAutostart()
     {
         var s = BacaSkrip("setup.ps1");
-        Assert.Contains(@"HKCU:\Software\Microsoft\Windows\CurrentVersion\Run", s);
-        Assert.Contains("HadirDesktop", s);
-        Assert.Contains("default mati", s);
+        Assert.DoesNotContain("Read-Host", s);
+        Assert.DoesNotContain(@"CurrentVersion\Run", s);
     }
 
     [Fact]

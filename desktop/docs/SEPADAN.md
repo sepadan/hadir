@@ -30,12 +30,14 @@ Portal SePadan ↔ API ↔ HADIR Desktop ↔ enjin MOEIS ↔ MOEIS KPM. Tiada Ap
 - Simulator dan portal demo (`RuangUjian`) wujud hanya semasa sambungan `ujian`. Datanya dipadam dan pengendalinya dilepaskan apabila sambungan diputuskan atau ditukar kepada `sebenar`.
 - Bacaan ulangan bagi kelas yang tidak lagi TELAH DISAHKAN menjadi semakan pengurus. PC tidak mengesahkannya semula sendiri.
 - Status "Sesi sedia" memerlukan bukti daripada pelayan MOEIS yang berusia paling lama lima minit. Jika halaman lebih lama, alamat yang sama diminta di latar tanpa memuat semula halaman. Setiap semakan baharu membatalkan bukti lama dahulu, jadi jawapan tamat atau tidak pasti tidak boleh ditukar semula kepada "Sesi sedia" oleh bukti terdahulu atau masa halaman dimuat. Tanpa bukti, status ialah "Belum disemak".
-- Halaman ralat MOEIS bukan sesi tamat. Enjin mencatat bahawa MOEIS tidak memberi halaman kehadiran, tidak menuntut kelas dan mencuba semula.
+- Halaman ralat MOEIS bukan sesi tamat. Enjin memaparkan "Perkhidmatan MOEIS tidak tersedia buat sementara waktu", tidak log masuk semula dan tidak menuntut kelas. MOEIS dicuba lagi selepas 2, 5, 10, kemudian setiap 15 minit; portal tetap disemak pada selang biasa. **Selaras sekarang**, internet yang kembali atau PC yang bangun mencuba serta-merta.
+- MOEIS ditutup di tengah pusingan menghentikan pusingan itu. Sebelum Simpan, tuntutan dilepaskan tanpa dikira sebagai cubaan gagal. Selepas Simpan, kelas dilapor `tersimpan` dan dibaca sahaja apabila MOEIS kembali. Masa penyelarasan terakhir tidak berubah.
 - Aktiviti tidak mengandungi nama murid, token atau mesej ralat mentah.
 
 ## Log masuk idMe
 
 - Dicuba hanya apabila ada kelas menunggu, sesi tamat, **Akaun idMe** diisi dan log masuk automatik dihidupkan. Akaun yang disimpan oleh 1.0.25 terus digunakan.
+- Kegagalan sementara dicuba semula selepas 2, 5, 15, kemudian setiap 30 minit. Pengguna tidak dipanggil selagi aplikasi masih boleh mencuba sendiri.
 - Berhenti pada OTP, CAPTCHA atau frasa keselamatan yang tidak padan, dan selepas dua penolakan kata laluan.
 - Selepas log masuk sendiri, aplikasi membuka MOEIS daripada papan pemuka idMe.
 
@@ -45,6 +47,10 @@ Portal SePadan ↔ API ↔ HADIR Desktop ↔ enjin MOEIS ↔ MOEIS KPM. Tiada Ap
 - Dipasang apabila enjin tidak menyelaras dan tetingkap tidak digunakan. Setiap versi dicuba secara automatik sekali. Jika exe baharu tidak dapat dijalankan, `update.ps1` memulihkan versi lama.
 - Keluaran baharu: `publish.ps1`, `installer/bina-pemasang.ps1`, terbitkan keluaran `desktop-v<versi>` dengan `--latest=false`, kemudian kemas kini `src/hadirDesktop.ts` dalam `sepadan/platform` dan terbitkan portal.
 - `kemas-kini/latest.json` ialah saluran 1.0.x. Jangan ubah tanpa arahan Owner: ia mengemas kini PC sistem lama.
+
+## Mula bersama Windows
+
+Sambungan pertama ke SePadan mendaftarkan aplikasi dalam `HKCU\...\Run` dengan `--dulang`, sekali sahaja. Selepas itu pilihan pengguna dalam Tetapan tidak ditimpa oleh kemas kini atau pemasangan semula. `setup.ps1` tidak lagi bertanya.
 
 ## Pemasangan lama
 

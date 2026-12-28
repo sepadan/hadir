@@ -62,6 +62,9 @@ public enum HasilSimpan
 
 public sealed class RalatSesiTamat() : Exception("Sesi MOEIS tamat.");
 
+/// <summary>MOEIS tidak memberi halaman kehadiran (ditutup, ralat pelayan atau terlalu lambat) dan tiada bukti sesi tamat.</summary>
+public sealed class RalatMoeisTiada() : Exception("Perkhidmatan MOEIS tidak tersedia.");
+
 /// <summary>Sempadan antara enjin dengan halaman MOEIS. Enjin tidak mengetahui selektor; halaman tidak membuat keputusan.</summary>
 public interface IHalamanMoeis
 {
