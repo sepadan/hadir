@@ -351,6 +351,9 @@ public class SepadanIntegrasiTests
         var run = new RunPalsu();
         run.Tulis(BinaanSepadan.NamaFolder, "\"C:\\lama\\HadirDesktop.exe\""); // entri 1.0.x tanpa --dulang
         using var t = new TetingkapSepadan(stor, run: run) { StartPosition = FormStartPosition.Manual, Location = new(-6000, 0), ShowInTaskbar = false };
+        // Ikon dulang disembunyikan: belon ujian tidak boleh muncul sebagai notifikasi Windows pada PC pembangun.
+        var dulang = (NotifyIcon)typeof(TetingkapSepadan).GetField("_dulang", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(t)!;
+        dulang.Visible = false;
         t.Tunjuk();
         async Task Tunggu(Func<Task<bool>> s, string apa) { for (var i = 0; i < 600; i++) { if (await s()) return; await Task.Delay(100); } Assert.Fail("Tamat masa: " + apa); }
         async Task<string> Js(string js) => t.PaparanUi.CoreWebView2 is { } w ? JsonSerializer.Deserialize<string?>(await w.ExecuteScriptAsync("String(" + js + ")")) ?? "" : "";
