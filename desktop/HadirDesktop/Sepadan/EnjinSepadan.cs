@@ -3,7 +3,7 @@ namespace HadirDesktop.Sepadan;
 /// <summary>Separa: sesi sah tetapi sekurang-kurangnya satu kelas belum selesai dibaca, disimpan atau disahkan.</summary>
 public enum HasilPusingan { Siap, Separa, DimatikanPortal, SaluranDisekat, SesiTamat, Dijeda, MoeisTiada }
 
-/// <param name="Tertangguh">Bilangan kelas yang dicuba dalam pusingan ini tetapi belum selesai.</param>
+/// <param name="Tertangguh">Bilangan kelas yang belum selesai, termasuk simpanan yang menunggu masa untuk disahkan semula.</param>
 /// <param name="SesiSah">Bukti sesi MOEIS daripada pusingan ini: true atau false hanya jika halaman disemak; null jika tidak.</param>
 public sealed record Ringkasan(HasilPusingan Hasil, StatusPeranti Status, IReadOnlyList<Tugasan> Senarai, bool? SesiSah = null, int Tertangguh = 0);
 
@@ -32,7 +32,9 @@ public sealed class EnjinSepadan
     private readonly Func<bool> _dijeda;
     private readonly Func<TimeSpan, Task> _tunggu;
     private readonly bool _sebenarDibuka;
-    private readonly HashSet<string> _disahkanDicuba = new();
+    /// <summary>Sela sebelum kelas `tersimpan` yang gagal disahkan dibaca semula.</summary>
+    internal static readonly TimeSpan[] SelangSahkan = [TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(15)];
+    private readonly Dictionary<string, (int Kali, long Pada)> _gagalSahkan = new();
     private readonly Dictionary<string, DateTimeOffset> _dibaca = new();
     // Pusingan semasa sahaja.
     // Benar sehingga kelas semasa terbukti selesai: laluan keluar yang baharu tidak boleh didakwa lengkap.
@@ -76,8 +78,10 @@ public sealed class EnjinSepadan
         try
         {
             var kerja = senarai.Where(t => t.TarikhIso == status.HariIni).ToList();
-            var perlu = kerja.Where(t => t.Status is "menunggu" or "sedang_dihantar" ||
-                (t.Status == "tersimpan" && !_disahkanDicuba.Contains(t.Id + "#" + t.Versi + "#" + t.Dikemaskini))).ToList();
+            // Belum disahkan dan belum tiba masa dibaca semula: tidak disentuh, tetapi tetap dikira belum selesai.
+            var tunda = kerja.Where(t => t.Status == "tersimpan" && selangBaca > TimeSpan.Zero && !MasaSahkan(t.Id)).ToList();
+            tertangguh = tunda.Count;
+            var perlu = kerja.Where(t => t.Status is "menunggu" or "sedang_dihantar" or "tersimpan").Except(tunda).ToList();
             var ulang = kerja.Where(t => t.Status == "berjaya" && _masa.GetUtcNow() - _dibaca.GetValueOrDefault(t.Id + "#" + t.Versi) >= selangBaca).ToList();
             var ada = perlu.Count + ulang.Count > 0;
             if (ada && !await _halaman.SesiSahAsync(ct))
@@ -113,6 +117,9 @@ public sealed class EnjinSepadan
         finally { _kelasSemasa(null); }
         return new(hasil, status, await _portal.SenaraiAsync(ct), hasil == HasilPusingan.SesiTamat ? false : sesi, hasil == HasilPusingan.Separa ? tertangguh : 0);
     }
+
+    private bool MasaSahkan(string id) => !_gagalSahkan.TryGetValue(id, out var g) ||
+        _masa.GetElapsedTime(g.Pada) >= SelangSahkan[Math.Min(g.Kali, SelangSahkan.Length) - 1];
 
     /// <summary>Umur bukti sesi yang masih diterima semasa enjin menunggu.</summary>
     public static readonly TimeSpan UsiaSesi = TimeSpan.FromMinutes(5);
@@ -223,7 +230,7 @@ public sealed class EnjinSepadan
             await LaporAsync(k, "berjaya", "Disimpan dan disahkan selepas muat semula.", bil, (r.Tulis ?? []).Select(x => x.Ruj).ToArray());
             _dibaca[k.Id + "#" + t.Versi] = _masa.GetUtcNow();
         }
-        else await LaporAsync(k, "tersimpan", "Disimpan, tetapi belum dapat disahkan selepas muat semula.", null, []);
+        else { _gagalSahkan.Remove(k.Id); await LaporAsync(k, "tersimpan", "Disimpan, tetapi belum dapat disahkan selepas muat semula.", null, []); }
         if (henti is not null) throw henti;
         return false;
     }
@@ -310,8 +317,7 @@ public sealed class EnjinSepadan
             await LepasAsync(k, "halaman-tidak-sedia", "Simpanan terdahulu masih belum dapat disahkan. Semak kelas ini dalam MOEIS.");
             // Belum benar-benar disemak: kelas ini dicuba lagi apabila MOEIS kembali.
             if (henti is not null) throw henti;
-            var kini = (await _portal.SenaraiAsync(ct)).FirstOrDefault(x => x.Id == t.Id);
-            if (kini is not null) _disahkanDicuba.Add(kini.Id + "#" + kini.Versi + "#" + kini.Dikemaskini);
+            _gagalSahkan[t.Id] = (_gagalSahkan.GetValueOrDefault(t.Id).Kali + 1, _masa.GetTimestamp());
         }
     }
 

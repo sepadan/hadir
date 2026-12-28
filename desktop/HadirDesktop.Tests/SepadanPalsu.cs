@@ -90,9 +90,11 @@ internal sealed class PortalBercangkuk(IPelayanSepadan p) : IPelayanSepadan
     public Action<string>? Sebelum, Selepas;
     /// <summary>Senarai mengandungi kelas ini sahaja.</summary>
     public string? Hanya;
+    /// <summary>Ubah tugasan yang disenaraikan, seperti keputusan pengurus di portal.</summary>
+    public Func<Tugasan, Tugasan>? Ganti;
     private async Task<T> Lalu<T>(string n, Func<Task<T>> f) { Panggilan.Add(n); Sebelum?.Invoke(n); var h = await f(); Selepas?.Invoke(n); return h; }
     public Task<StatusPeranti> StatusAsync(CancellationToken ct) => Lalu("status", () => p.StatusAsync(ct));
-    public Task<IReadOnlyList<Tugasan>> SenaraiAsync(CancellationToken ct) => Lalu<IReadOnlyList<Tugasan>>("senarai", async () => [.. (await p.SenaraiAsync(ct)).Where(t => Hanya is null || t.Kelas == Hanya)]);
+    public Task<IReadOnlyList<Tugasan>> SenaraiAsync(CancellationToken ct) => Lalu<IReadOnlyList<Tugasan>>("senarai", async () => [.. (await p.SenaraiAsync(ct)).Where(t => Hanya is null || t.Kelas == Hanya).Select(t => Ganti?.Invoke(t) ?? t)]);
     public Task<Tuntutan?> KlaimAsync(string id, bool v, CancellationToken ct) => Lalu("klaim", () => p.KlaimAsync(id, v, ct));
     public Task<Rancangan> PerbaharuiAsync(string id, string t, Bacaan b, CancellationToken ct) => Lalu("perbaharui", () => p.PerbaharuiAsync(id, t, b, ct));
     public Task<string> BacaAsync(string id, int v, Bacaan b, CancellationToken ct) => Lalu("baca", () => p.BacaAsync(id, v, b, ct));

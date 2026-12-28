@@ -33,6 +33,7 @@ Portal SePadan ↔ API ↔ HADIR Desktop ↔ enjin MOEIS ↔ MOEIS KPM. Tiada Ap
 - Halaman ralat MOEIS bukan sesi tamat. Enjin memaparkan "Perkhidmatan MOEIS tidak tersedia buat sementara waktu", tidak log masuk semula dan tidak menuntut kelas. MOEIS dicuba lagi selepas 2, 5, 10, kemudian setiap 15 minit; portal tetap disemak pada selang biasa. **Selaras sekarang**, internet yang kembali atau PC yang bangun mencuba serta-merta.
 - MOEIS ditutup di tengah pusingan menghentikan pusingan itu. Sebelum Simpan, tuntutan dilepaskan tanpa dikira sebagai cubaan gagal. Selepas Simpan, kelas dilapor `tersimpan` dan dibaca sahaja apabila MOEIS kembali. Masa penyelarasan terakhir tidak berubah.
 - Jika sesi sah tetapi ada kelas yang belum selesai dibaca, disimpan atau disahkan, status ialah **Separa** dengan bilangan kelas. Setiap kelas dianggap tertangguh sehingga terbukti selesai.
+- Kelas yang sudah disimpan tetapi belum disahkan dibaca semula selepas 2, 5, 10, kemudian setiap 15 minit. Ia tidak disimpan semula.
 - Aktiviti tidak mengandungi nama murid, token atau mesej ralat mentah.
 
 ## Log masuk idMe

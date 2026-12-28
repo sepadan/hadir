@@ -1,6 +1,13 @@
 # HADIR Desktop — Progress (iteration 2 / Phase 1 hardening)
 
-## 2.1.4 (keluaran draf, menggantikan 2.1.3) — 28 Disember 2026
+## 2.1.5 (keluaran draf, menggantikan 2.1.4) — 28 Disember 2026
+
+- Dapatan Codex pada 2.1.4: kelas yang sudah disimpan tetapi gagal disahkan dua kali dilangkau, lalu pusingan ketiga dipaparkan sebagai siap. Kini ia kekal **Separa** sehingga disahkan atau diserah kepada pengurus.
+- Kelas itu dibaca semula selepas 2, 5, 10, kemudian setiap 15 minit, atau serta-merta melalui **Selaras sekarang**. Simpan tidak ditekan lagi.
+- `dotnet test`: 1309 lulus, dua larian penuh berturut-turut. Ujian baharu gagal pada kod 2.1.4.
+- Pemasangan dan kemas kini automatik tidak diulang; kodnya tidak berubah sejak 2.1.3.
+
+## 2.1.4 (draf, digantikan) — 28 Disember 2026
 
 - Dapatan Codex pada 2.1.3: pusingan yang belum menyelesaikan semua kelas kini dipaparkan sebagai "Sebahagian kelas tertangguh" dengan bilangannya. Masa penyelarasan terakhir tidak bergerak.
 - MOEIS dicuba semula pada masa yang dipaparkan walaupun portal disemak setiap 5 minit.

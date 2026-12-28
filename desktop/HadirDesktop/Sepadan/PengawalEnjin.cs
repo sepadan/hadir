@@ -40,7 +40,7 @@ public sealed class PengawalEnjin : IDisposable
     private long _moeisGagalPada;
     private volatile bool _moeisSekarang = true;
     private TimeSpan BakiMoeis => _gagalMoeis == 0 ? TimeSpan.Zero : SelangMoeis[Math.Min(_gagalMoeis, SelangMoeis.Length) - 1] - _masa.GetElapsedTime(_moeisGagalPada);
-    /// <summary>Ujian sahaja: pengganti penantian antara pusingan, supaya gelung penuh berjalan dengan jam maya.</summary>
+    /// <summary>Ujian sahaja: pengganti semua penantian, supaya gelung penuh dan pengesahan berjalan dengan jam maya.</summary>
     internal Func<TimeSpan, CancellationToken, Task>? Tunggu;
     private Gambaran _g = new(KeadaanApi.Belum, KeadaanSesi.Belum, KeadaanEnjin.Dijeda, null, null, [], null, null, 0);
 
@@ -99,7 +99,7 @@ public sealed class PengawalEnjin : IDisposable
             return;
         }
         _halamanAktif = _halaman(s);
-        _enjin = new EnjinSepadan(_portal(s), _halamanAktif, _stor, s.Saluran, Catat, k => Tukar(g => g with { KelasSemasa = k }), () => !_hidup, _masa, sebenarDibuka: _sebenarDibuka);
+        _enjin = new EnjinSepadan(_portal(s), _halamanAktif, _stor, s.Saluran, Catat, k => Tukar(g => g with { KelasSemasa = k }), () => !_hidup, _masa, t => Tunggu?.Invoke(t, CancellationToken.None) ?? Task.Delay(t), sebenarDibuka: _sebenarDibuka);
         _hidup = _stor.BacaTetapan().EnjinHidup;
         Tukar(_ => new(KeadaanApi.Menyambung, KeadaanSesi.Belum, _hidup ? KeadaanEnjin.Menunggu : KeadaanEnjin.Dijeda, null, null, [], null, null, _stor.BacaLaporan().Count));
         _gelung = new CancellationTokenSource();

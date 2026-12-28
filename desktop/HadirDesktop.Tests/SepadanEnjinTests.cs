@@ -599,6 +599,70 @@ public class SepadanEnjinTests
         Assert.Equal((KeadaanEnjin.Separa, 1, (DateTimeOffset?)null), (p.Gambaran.Enjin, p.Gambaran.Tertangguh, p.Gambaran.SelarasTerakhir));
     }
 
+    /// <summary>
+    /// Dapatan Codex pada 2.1.4: kelas yang disimpan tetapi belum disahkan kekal Separa pada setiap pusingan, dibaca semula dengan sela
+    /// 2, 5, 10, kemudian 15 minit, dan tidak pernah disimpan sekali lagi.
+    /// </summary>
+    [Theory]
+    [InlineData(true, "sah")] [InlineData(true, "pengurus")]    // halaman tidak dapat dibuka
+    [InlineData(false, "sah")] [InlineData(false, "pengurus")]  // halaman dibaca tetapi belum bertanda sah
+    public async Task TersimpanBelumDisahkan_KekalSepara_BacaSahajaDenganSela_SehinggaDisahkanAtauDiserah(bool tidakDibuka, string pulih)
+    {
+        using var d = new Dunia();
+        var jam = new Jam();
+        using var p = await BuatPengawal(d, jam);
+        p.Tunggu = (_, _) => Task.CompletedTask;
+        await p.SekaliAsync(default);
+        var siap = p.Gambaran.SelarasTerakhir;
+        Assert.NotNull(siap);
+        d.Portal.Hanya = K1;
+        while (d.Demo.GuruHantar() != K1) { }
+        var h = d.H(K1);
+        var asal = h.Simpanan;
+        d.Halaman.SelepasSimpan = () => { if (tidakDibuka) d.Halaman.BukaGagal = () => true; else h.Disahkan = false; };
+        List<double> cuba = [];
+        d.Portal.Sebelum = n => { if (n == "lepas:halaman-tidak-sedia") cuba.Add(jam.Lalu.TotalMinutes); };
+        void Separa() => Assert.Equal((KeadaanEnjin.Separa, 1, siap, asal + 1), (p.Gambaran.Enjin, p.Gambaran.Tertangguh, p.Gambaran.SelarasTerakhir, h.Simpanan));
+        for (; jam.Lalu < TimeSpan.FromMinutes(50); jam.Lalu += TimeSpan.FromMinutes(1))
+        {
+            await p.SekaliAsync(default);
+            Separa();
+            Assert.Equal("tersimpan", await d.Status(K1));
+        }
+        Assert.Equal([1, 3, 8, 18, 33, 48], cuba);
+        p.SelarasSekarang(); // permintaan pengguna: baca sekarang, masih tanpa Simpan
+        await p.SekaliAsync(default);
+        Separa();
+        Assert.Equal(7, cuba.Count);
+
+        if (pulih == "pengurus") d.Portal.Ganti = t => t with { Status = "semakan_manual" };
+        else (d.Halaman.BukaGagal, h.Disahkan) = (null, true);
+        jam.Lalu += TimeSpan.FromMinutes(15);
+        await p.SekaliAsync(default);
+        Assert.Equal((KeadaanEnjin.Menunggu, 0, asal + 1), (p.Gambaran.Enjin, p.Gambaran.Tertangguh, h.Simpanan));
+        Assert.True(p.Gambaran.SelarasTerakhir > siap);
+        Assert.Equal(pulih == "sah" ? "berjaya" : "tersimpan", await d.Status(K1));
+    }
+
+    /// <summary>Aplikasi dibuka semula sebelum simpanan disahkan: masih Separa, masih baca sahaja.</summary>
+    [Fact]
+    public async Task TersimpanBelumDisahkan_AplikasiDibukaSemula_KekalSepara_TanpaSimpanKedua()
+    {
+        using var d = new Dunia();
+        d.Portal.Hanya = K1;
+        d.Halaman.SelepasSimpan = () => d.Halaman.BukaGagal = () => true;
+        for (var i = 0; i < 2; i++)
+        {
+            using var p = await BuatPengawal(d, new Jam());
+            p.Tunggu = (_, _) => Task.CompletedTask;
+            for (var n = 0; n < 3; n++)
+            {
+                await p.SekaliAsync(default);
+                Assert.Equal((KeadaanEnjin.Separa, 1, (DateTimeOffset?)null, 1), (p.Gambaran.Enjin, p.Gambaran.Tertangguh, p.Gambaran.SelarasTerakhir, d.H(K1).Simpanan));
+            }
+        }
+    }
+
     /// <summary>Gelung sebenar dengan jam maya: portal setiap 5 minit tidak melewatkan cubaan MOEIS yang dipaparkan.</summary>
     [Fact]
     public async Task GelungPenuh_MoeisDicubaTepatPadaMasaDipaparkan_WalaupunSelaPortalLebihPanjang()
